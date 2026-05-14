@@ -6,3 +6,24 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Data files (large, download separately)
+backend/data/eu_ai_act/*.html
+backend/data/eu_ai_act/*.pdf
+backend/data/eu_ai_act/*.txt
+
+# Docker volumes
+neo4j_data/
+qdrant_data/
+postgres_data/
