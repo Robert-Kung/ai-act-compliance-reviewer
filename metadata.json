@@ -1,0 +1,6 @@
+{
+  "name": "AI Act Compliance Reviewer",
+  "description": "Multi-Agent AI Act compliance reviewer and gap analyzer with dual-panel reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
