@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 
 from app.models.report import GapReport
+from app.services.job_store import job_store
 
 router = APIRouter(tags=["reports"])
 
@@ -14,8 +15,22 @@ async def get_report(job_id: str):
 
     Should only be called after WebSocket indicates job status is DONE.
     """
-    # TODO: Fetch from PostgreSQL / in-memory store
-    raise HTTPException(
-        status_code=404,
-        detail=f"Report for job '{job_id}' not found or not yet completed.",
-    )
+    job = await job_store.get_job(job_id)
+    if not job:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Job '{job_id}' not found.",
+        )
+
+    if not job.report:
+        if job.status.value == "FAILED":
+            raise HTTPException(
+                status_code=500,
+                detail=f"Job '{job_id}' failed: {job.error}",
+            )
+        raise HTTPException(
+            status_code=202,
+            detail=f"Job '{job_id}' is still processing.",
+        )
+
+    return job.report

@@ -1,7 +1,13 @@
 """WebSocket endpoint for real-time agent status updates."""
 
+import asyncio
+
+import structlog
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.services.job_store import job_store
+
+logger = structlog.get_logger()
 router = APIRouter(tags=["agents"])
 
 
@@ -21,21 +27,70 @@ async def agent_status_ws(websocket: WebSocket, job_id: str):
     """
     await websocket.accept()
 
-    try:
-        # TODO: Subscribe to job's agent message queue
-        # For now, send a placeholder acknowledgment
-        await websocket.send_json({
-            "agent": "Router",
-            "status": "PENDING",
-            "message": f"Connected to job {job_id}. Waiting for pipeline to start...",
-        })
+    # Check if job exists
+    job = await job_store.get_job(job_id)
+    if not job:
+        await websocket.send_json({"error": f"Job '{job_id}' not found"})
+        await websocket.close(code=4004)
+        return
 
-        # Keep connection alive until job completes or client disconnects
+    # Subscribe to job messages
+    queue = await job_store.subscribe(job_id)
+    if not queue:
+        await websocket.close(code=4004)
+        return
+
+    logger.info("ws_connected", job_id=job_id)
+
+    try:
+        # Send any existing messages (replay)
+        for msg in job.messages:
+            await websocket.send_json(msg.model_dump(mode="json"))
+
+        # If job already done, notify and close
+        if job.status.value in ("DONE", "FAILED"):
+            await websocket.send_json({
+                "agent": "Router",
+                "status": job.status.value,
+                "message": f"Job already {job.status.value.lower()}.",
+            })
+            await websocket.close()
+            return
+
+        # Stream new messages until job completes
         while True:
-            # Wait for client ping/messages (keeps connection alive)
-            data = await websocket.receive_text()
-            if data == "ping":
-                await websocket.send_json({"type": "pong"})
+            try:
+                # Wait for new message with timeout (allows ping check)
+                msg = await asyncio.wait_for(queue.get(), timeout=30.0)
+                await websocket.send_json(msg.model_dump(mode="json"))
+
+                # If this is the final message (synthesizer done), close
+                if msg.agent.value == "Report_Synthesizer" and msg.status.value == "DONE":
+                    await websocket.send_json({
+                        "agent": "Router",
+                        "status": "DONE",
+                        "message": "Pipeline complete. Report ready.",
+                    })
+                    break
+
+            except asyncio.TimeoutError:
+                # Send keepalive ping
+                try:
+                    await websocket.send_json({"type": "ping"})
+                except Exception:
+                    break
+
+                # Check if job finished while we waited
+                current_job = await job_store.get_job(job_id)
+                if current_job and current_job.status.value in ("DONE", "FAILED"):
+                    await websocket.send_json({
+                        "agent": "Router",
+                        "status": current_job.status.value,
+                        "message": f"Job {current_job.status.value.lower()}.",
+                    })
+                    break
 
     except WebSocketDisconnect:
-        pass
+        logger.info("ws_disconnected", job_id=job_id)
+    finally:
+        await job_store.unsubscribe(job_id, queue)

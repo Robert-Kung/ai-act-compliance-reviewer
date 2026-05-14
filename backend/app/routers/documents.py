@@ -1,13 +1,72 @@
 """Document upload and analysis trigger endpoints."""
 
+import asyncio
 import uuid
 from datetime import datetime
 
+import structlog
 from fastapi import APIRouter, File, UploadFile
 
-from app.models import DocumentUploadResponse, JobStatus
+from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse
+from app.services.job_store import job_store
+from app.services.orchestrator import run_compliance_job
 
+logger = structlog.get_logger()
 router = APIRouter(tags=["documents"])
+
+
+async def _extract_text(content: bytes, filename: str) -> str:
+    """Extract text from uploaded file bytes based on extension."""
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+
+    if ext == "pdf":
+        # Use pypdf for PDF extraction
+        import io
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(content))
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        return text
+    elif ext in ("md", "txt"):
+        return content.decode("utf-8", errors="replace")
+    elif ext == "docx":
+        import io
+        from docx import Document
+
+        doc = Document(io.BytesIO(content))
+        return "\n".join(para.text for para in doc.paragraphs)
+    else:
+        # Try plain text decode
+        return content.decode("utf-8", errors="replace")
+
+
+async def _run_job_background(job_id: str, document_text: str, filename: str):
+    """Background task: run the compliance pipeline and store results."""
+    from app.models.agent import AgentMessage
+
+    try:
+        await job_store.update_status(job_id, JobStatus.PROCESSING)
+
+        def on_message(msg: AgentMessage):
+            asyncio.get_event_loop().call_soon_threadsafe(
+                asyncio.ensure_future,
+                job_store.add_message(job_id, msg),
+            )
+
+        report = await run_compliance_job(
+            job_id=job_id,
+            document_text=document_text,
+            filename=filename,
+            on_message=on_message,
+        )
+
+        await job_store.set_report(job_id, report)
+        await job_store.update_status(job_id, JobStatus.DONE)
+        logger.info("job_completed", job_id=job_id, gaps=report.summary.total_gaps)
+
+    except Exception as e:
+        logger.error("job_failed", job_id=job_id, error=str(e))
+        await job_store.set_error(job_id, str(e))
 
 
 @router.post("/documents/analyze", response_model=DocumentUploadResponse)
@@ -20,14 +79,46 @@ async def analyze_document(file: UploadFile = File(...)):
     """
     job_id = f"job_{int(datetime.utcnow().timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
 
-    # Read file content
+    # Read and extract text
     content = await file.read()
+    document_text = await _extract_text(content, file.filename or "unknown.txt")
 
-    # TODO: Store file in object storage
-    # TODO: Trigger orchestrator background task
-    # await orchestrator.run(job_id=job_id, document_bytes=content, filename=file.filename)
+    # Create job in store
+    await job_store.create_job(job_id, file.filename or "unknown")
+
+    # Start background processing
+    asyncio.create_task(_run_job_background(job_id, document_text, file.filename or "unknown"))
 
     return DocumentUploadResponse(
         job_id=job_id,
         status=JobStatus.QUEUED,
     )
+
+
+@router.get("/jobs/{job_id}", response_model=JobStatusResponse)
+async def get_job_status(job_id: str):
+    """Get current status of an analysis job."""
+    from fastapi import HTTPException
+
+    job = await job_store.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+
+    return JobStatusResponse(
+        job_id=job.job_id,
+        status=job.status,
+        current_agent=job.messages[-1].agent.value if job.messages else None,
+        progress_pct=_compute_progress(job.status, job.messages),
+        error=job.error,
+    )
+
+
+def _compute_progress(status: JobStatus, messages: list) -> int:
+    """Estimate progress percentage based on completed agents."""
+    if status == JobStatus.DONE:
+        return 100
+    if status == JobStatus.FAILED:
+        return 0
+    # Each agent = ~25%
+    done_agents = sum(1 for m in messages if m.status.value == "DONE")
+    return min(done_agents * 25, 95)

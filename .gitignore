@@ -27,3 +27,4 @@ backend/data/eu_ai_act/*.txt
 neo4j_data/
 qdrant_data/
 postgres_data/
+backend/.venv/

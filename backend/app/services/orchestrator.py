@@ -4,9 +4,11 @@ Defines the StateGraph for the compliance analysis pipeline:
   System Analyzer → Legal Retriever → Compliance Auditor → Report Synthesizer
 
 The Router/Orchestrator logic is embedded in conditional edges.
+Includes job execution with real-time message broadcasting via callback.
 """
 
-from typing import Annotated, TypedDict
+import asyncio
+from typing import Annotated, Callable, Optional, TypedDict
 
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
@@ -171,3 +173,77 @@ def build_compliance_graph() -> StateGraph:
 
 # Compiled graph (reusable)
 compliance_pipeline = build_compliance_graph().compile()
+
+
+# --- Job Execution ---
+
+# Type for message callback (used by WebSocket broadcaster)
+MessageCallback = Callable[[AgentMessage], None]
+
+
+async def run_compliance_job(
+    job_id: str,
+    document_text: str,
+    filename: str,
+    on_message: Optional[MessageCallback] = None,
+) -> GapReport:
+    """
+    Execute the full compliance analysis pipeline for a job.
+
+    Args:
+        job_id: Unique job identifier.
+        document_text: Full text of the uploaded document.
+        filename: Original filename.
+        on_message: Optional callback invoked for each agent message (for WebSocket push).
+
+    Returns:
+        The final GapReport.
+    """
+    initial_state: ComplianceState = {
+        "job_id": job_id,
+        "document_text": document_text,
+        "filename": filename,
+        "system_features": [],
+        "retrieval_results": [],
+        "compliance_gaps": [],
+        "final_report": None,
+        "messages": [],
+        "current_step": "starting",
+        "iteration_count": 0,
+        "retriever_retries": 0,
+    }
+
+    # Notify: pipeline starting
+    if on_message:
+        on_message(
+            AgentMessage(
+                agent=AgentName.ROUTER,
+                status=AgentStatus.WORKING,
+                message=f"Starting compliance analysis for '{filename}'...",
+            )
+        )
+
+    # Stream through the graph
+    final_state = None
+    async for state_update in compliance_pipeline.astream(initial_state):
+        final_state = state_update
+        # Broadcast any new messages from this step
+        if on_message:
+            for node_name, node_output in state_update.items():
+                if isinstance(node_output, dict) and "messages" in node_output:
+                    for msg in node_output["messages"]:
+                        if isinstance(msg, AgentMessage):
+                            on_message(msg)
+
+    # Extract final report from last state
+    if final_state and "synthesize" in final_state:
+        report = final_state["synthesize"].get("final_report")
+        if report:
+            return report
+
+    # Fallback: create a minimal report
+    return GapReport(
+        job_id=job_id,
+        summary={"high_risk": 0, "medium_risk": 0, "low_risk": 0, "total_gaps": 0},
+        gaps=[],
+    )

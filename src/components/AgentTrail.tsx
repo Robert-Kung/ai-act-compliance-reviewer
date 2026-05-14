@@ -1,35 +1,157 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Bot, Search, Scale, FileSignature, CheckCircle2, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-const AGENTS = [
-  { id: 'analyzer', name: 'System Analyzer Agent', role: 'Deconstruct architecture specs', icon: Bot, color: 'text-blue-600', bg: 'bg-blue-100' },
-  { id: 'retriever', name: 'Legal Retriever Agent', role: 'Query AI Act vectors', icon: Search, color: 'text-indigo-600', bg: 'bg-indigo-100' },
-  { id: 'auditor', name: 'Compliance Auditor', role: 'Gap analysis & risk mapping', icon: Scale, color: 'text-amber-600', bg: 'bg-amber-100' },
-  { id: 'synthesizer', name: 'Report Synthesizer', role: 'Generate final compliance report', icon: FileSignature, color: 'text-emerald-600', bg: 'bg-emerald-100' },
+interface AgentDef {
+  id: string;
+  name: string;
+  role: string;
+  icon: typeof Bot;
+  wsName: string; // Matches backend AgentName enum
+}
+
+const AGENTS: AgentDef[] = [
+  { id: 'analyzer', name: 'System Analyzer Agent', role: 'Deconstruct architecture specs', icon: Bot, wsName: 'System_Analyzer' },
+  { id: 'retriever', name: 'Legal Retriever Agent', role: 'Query AI Act vectors', icon: Search, wsName: 'Legal_Retriever' },
+  { id: 'auditor', name: 'Compliance Auditor', role: 'Gap analysis & risk mapping', icon: Scale, wsName: 'Compliance_Auditor' },
+  { id: 'synthesizer', name: 'Report Synthesizer', role: 'Generate final compliance report', icon: FileSignature, wsName: 'Report_Synthesizer' },
 ];
 
-export default function AgentTrail({ onComplete }: { onComplete: () => void }) {
-  const [currentStep, setCurrentStep] = useState(0);
+interface AgentMessage {
+  agent: string;
+  status: string;
+  message: string;
+  type?: string;
+}
 
+interface Props {
+  jobId: string | null;
+  onComplete: () => void;
+}
+
+export default function AgentTrail({ jobId, onComplete }: Props) {
+  const [currentStep, setCurrentStep] = useState(0);
+  const [messages, setMessages] = useState<Record<string, string[]>>({});
+  const [useWebSocket, setUseWebSocket] = useState(!!jobId);
+  const wsRef = useRef<WebSocket | null>(null);
+  const completedRef = useRef(false);
+
+  // Determine which step an agent corresponds to
+  const getStepIndex = useCallback((agentName: string): number => {
+    return AGENTS.findIndex(a => a.wsName === agentName);
+  }, []);
+
+  // WebSocket connection
   useEffect(() => {
+    if (!jobId || !useWebSocket) return;
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws/v1/agents/status/${jobId}`;
+    
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+    } catch {
+      // WebSocket connection failed, fall back to simulation
+      setUseWebSocket(false);
+      return;
+    }
+
+    ws.onmessage = (event) => {
+      try {
+        const data: AgentMessage = JSON.parse(event.data);
+        
+        if (data.type === 'ping') return; // Ignore keepalive
+
+        // If pipeline is done
+        if (data.status === 'DONE' && data.agent === 'Router') {
+          setCurrentStep(AGENTS.length);
+          setTimeout(() => {
+            if (!completedRef.current) {
+              completedRef.current = true;
+              onComplete();
+            }
+          }, 800);
+          return;
+        }
+
+        const stepIdx = getStepIndex(data.agent);
+        if (stepIdx >= 0) {
+          // Update current step
+          if (data.status === 'DONE') {
+            setCurrentStep(prev => Math.max(prev, stepIdx + 1));
+          } else if (data.status === 'WORKING') {
+            setCurrentStep(stepIdx);
+          }
+
+          // Accumulate messages for this agent
+          setMessages(prev => ({
+            ...prev,
+            [data.agent]: [...(prev[data.agent] || []), data.message],
+          }));
+        }
+      } catch {
+        // Ignore parse errors
+      }
+    };
+
+    ws.onerror = () => {
+      // Fall back to simulation on error
+      setUseWebSocket(false);
+    };
+
+    ws.onclose = () => {
+      // If not completed, might have disconnected — fall back
+      if (!completedRef.current && currentStep < AGENTS.length) {
+        setUseWebSocket(false);
+      }
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [jobId, useWebSocket, getStepIndex, onComplete]);
+
+  // Fallback: timer-based simulation (when no WebSocket)
+  useEffect(() => {
+    if (useWebSocket) return;
+
     let timeout: NodeJS.Timeout;
     
     const runProcess = () => {
       if (currentStep < AGENTS.length) {
         timeout = setTimeout(() => {
           setCurrentStep(prev => prev + 1);
-        }, 1500 + Math.random() * 1000); // 1.5 - 2.5s per step
+        }, 1500 + Math.random() * 1000);
       } else if (currentStep === AGENTS.length) {
-         timeout = setTimeout(() => {
-             onComplete();
-         }, 800)
+        timeout = setTimeout(() => {
+          if (!completedRef.current) {
+            completedRef.current = true;
+            onComplete();
+          }
+        }, 800);
       }
     };
 
     runProcess();
     return () => clearTimeout(timeout);
-  }, [currentStep, onComplete]);
+  }, [currentStep, onComplete, useWebSocket]);
+
+  // Get display messages for an agent
+  const getAgentLog = (agent: AgentDef, index: number): string[] => {
+    if (messages[agent.wsName]?.length) {
+      return messages[agent.wsName].slice(-3);
+    }
+    // Default simulation messages
+    const defaults: Record<number, string[]> = {
+      0: ['Parsing document structure...', 'Extracting component nodes...', 'Identified: [LLM], [ASR], [No-Direct-Decision]'],
+      1: ['Querying Vector DB (Qdrant)...', 'Graph expansion via Neo4j...', 'Extracted: Article 50, Annex III...'],
+      2: ['Performing gap analysis...', 'Flagged: Transparency requirement missing...', 'Validating against Article 50 requirements...'],
+      3: ['Formatting JSON mappings...', 'Generating remediation steps...', 'Finalizing Split-View Document...'],
+    };
+    return defaults[index] || [];
+  };
 
   return (
     <div className="w-full max-w-2xl mx-auto p-4 md:p-8">
@@ -43,6 +165,7 @@ export default function AgentTrail({ onComplete }: { onComplete: () => void }) {
           const isActive = index === currentStep;
           const isPast = index < currentStep;
           const Icon = agent.icon;
+          const logLines = getAgentLog(agent, index);
 
           return (
             <motion.div 
@@ -68,36 +191,14 @@ export default function AgentTrail({ onComplete }: { onComplete: () => void }) {
                 <p className="text-[12px] text-muted mb-2">{agent.role}</p>
                 
                 <AnimatePresence>
-                    {isActive && index === 0 && (
+                    {isActive && (
                         <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
-                            <span className="text-accent font-semibold mb-1">Analyzing...</span>
-                            <span>&gt; Parsing document structure...</span>
-                            <span>&gt; Extracting component nodes...</span>
-                            <span>&gt; Identified: [LLM], [ASR], [No-Direct-Decision]</span>
-                        </motion.div>
-                    )}
-                    {isActive && index === 1 && (
-                        <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
-                            <span className="text-[#d4a017] font-semibold mb-1">Retrieving...</span>
-                            <span>&gt; Querying Vector DB (Qdrant)...</span>
-                            <span>&gt; Graph expansion via Neo4j...</span>
-                            <span>&gt; Extracted: Article 50, Annex III...</span>
-                        </motion.div>
-                    )}
-                    {isActive && index === 2 && (
-                        <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
-                            <span className="text-accent font-semibold mb-1">Auditing...</span>
-                            <span>&gt; Performing gap analysis...</span>
-                            <span>&gt; Flagged: Transparency requirement missing...</span>
-                            <span>&gt; Validating against Article 50 requirements...</span>
-                        </motion.div>
-                    )}
-                    {isActive && index === 3 && (
-                        <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
-                            <span className="text-[#d4a017] font-semibold mb-1">Synthesizing...</span>
-                            <span>&gt; Formatting JSON mappings...</span>
-                            <span>&gt; Generating remediation steps...</span>
-                            <span>&gt; Finalizing Split-View Document...</span>
+                            <span className={`font-semibold mb-1 ${index % 2 === 0 ? 'text-accent' : 'text-[#d4a017]'}`}>
+                              {index === 0 ? 'Analyzing...' : index === 1 ? 'Retrieving...' : index === 2 ? 'Auditing...' : 'Synthesizing...'}
+                            </span>
+                            {logLines.map((line, i) => (
+                              <span key={i}>&gt; {line}</span>
+                            ))}
                         </motion.div>
                     )}
                 </AnimatePresence>
