@@ -1,203 +1,409 @@
-"""EU AI Act ingestion pipeline — hierarchical chunking + entity extraction.
+"""EU AI Act ingestion pipeline — OJ XHTML parser + hierarchical chunking.
 
-NOTE: The actual chunking strategy will be finalized after reviewing the
-downloaded EU AI Act document structure. The pipeline skeleton is functional
-and ready to be configured once the document is available.
+Source: EUR-Lex Official Journal XHTML (OJ:L_202401689)
+  - 13 Chapters (cpt_I … cpt_XIII)
+  - 226 Articles  (art_1 … art_113 + GPAI arts)
+  - Paragraph divs with ids NNN.NNN  (e.g. 050.001)
+  - 13 Annexes    (anx_I … anx_XIII)
+  - 180 Recitals  (rct_1 … rct_180)
 
-See backend/data/eu_ai_act/README.md for download instructions.
+Graph schema (Neo4j):
+  Nodes : Chapter | Article | Paragraph | Concept | Actor
+  Edges : CONTAINS | REFERENCES | IMPOSES_OBLIGATION_ON | REGULATES
 """
 
 import re
+import unicodedata
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from bs4 import BeautifulSoup
+warnings.filterwarnings("ignore")
+from bs4 import BeautifulSoup  # noqa: E402
 
+# ── Known EU AI Act actors ────────────────────────────────────────────────────
+_ACTOR_PATTERNS: list[tuple[str, str]] = [
+    (r"\bprovider[s]?\b", "Provider"),
+    (r"\bdeployer[s]?\b", "Deployer"),
+    (r"\bimporter[s]?\b", "Importer"),
+    (r"\bdistributor[s]?\b", "Distributor"),
+    (r"\bauthorised representative[s]?\b", "Authorised Representative"),
+    (r"\bnotified bod(?:y|ies)\b", "Notified Body"),
+    (r"\bmarket surveillance authorit(?:y|ies)\b", "Market Surveillance Authority"),
+    (r"\bAI Office\b", "AI Office"),
+    (r"\bEuropean Commission\b", "European Commission"),
+    (r"\buser[s]?\b", "User"),
+]
+
+# ── Known EU AI Act concepts ──────────────────────────────────────────────────
+_CONCEPT_PATTERNS: list[tuple[str, str]] = [
+    (r"\bhigh-risk AI system[s]?\b", "High-Risk AI System"),
+    (r"\bprohibited AI (?:practice|system)[s]?\b", "Prohibited AI Practice"),
+    (r"\bgeneral-purpose AI (?:model|system)[s]?\b", "General-Purpose AI Model"),
+    (r"\bGPAI model[s]?\b", "General-Purpose AI Model"),
+    (r"\bsystemic risk[s]?\b", "Systemic Risk"),
+    (r"\bbiometric (?:identification|categorisation)[s]?\b", "Biometric Identification"),
+    (r"\bremote biometric identification\b", "Remote Biometric Identification"),
+    (r"\bemotional recognition[s]?\b", "Emotion Recognition"),
+    (r"\bconformity assessment\b", "Conformity Assessment"),
+    (r"\brisk management system[s]?\b", "Risk Management System"),
+    (r"\btransparency obligation[s]?\b", "Transparency Obligation"),
+    (r"\bhuman oversight\b", "Human Oversight"),
+    (r"\baccuracy, robustness\b", "Accuracy and Robustness"),
+    (r"\bfundamental rights?\b", "Fundamental Rights"),
+    (r"\bCE marking\b", "CE Marking"),
+    (r"\bpost-market monitoring\b", "Post-Market Monitoring"),
+]
+
+
+def _clean(text: str) -> str:
+    """Normalise non-breaking spaces and strip excess whitespace."""
+    text = unicodedata.normalize("NFKD", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# ── Data classes ─────────────────────────────────────────────────────────────
 
 @dataclass
 class LegalChunkMetadata:
-    """Metadata for a single legal text chunk."""
-
     chunk_id: str
     chapter_id: Optional[str] = None
     article_id: Optional[str] = None
     paragraph_id: Optional[str] = None
-    point_id: Optional[str] = None
     parent_id: Optional[str] = None
     title: str = ""
-    level: str = "article"  # chapter | article | paragraph | point
+    level: str = "article"  # chapter | article | paragraph | annex
 
 
 @dataclass
 class LegalChunk:
-    """A hierarchically chunked piece of legal text."""
-
     metadata: LegalChunkMetadata
     text: str
-    references: list[str] = field(default_factory=list)  # IDs of referenced nodes
+    references: list[str] = field(default_factory=list)
+    actors: list[str] = field(default_factory=list)
+    concepts: list[str] = field(default_factory=list)
 
+
+# ── Parser helpers ────────────────────────────────────────────────────────────
+
+def _extract_references(text: str) -> list[str]:
+    refs: set[str] = set()
+    # "Article 6", "Article 6(1)", "Articles 6 to 9"
+    for m in re.finditer(r"Article[s]?\s+([\u00a0\d]+)(?:\((\d+)\))?", text, re.IGNORECASE):
+        num = m.group(1).replace("\u00a0", "").strip()
+        if num.isdigit():
+            refs.add(f"art-{num}")
+    # Range: "Articles 6 to 9"
+    for m in re.finditer(
+        r"Articles?\s+([\u00a0\d]+)\s+to\s+([\u00a0\d]+)", text, re.IGNORECASE
+    ):
+        start = int(m.group(1).replace("\u00a0", ""))
+        end = int(m.group(2).replace("\u00a0", ""))
+        for n in range(start, min(end + 1, start + 15)):
+            refs.add(f"art-{n}")
+    # Annex references
+    for m in re.finditer(r"Annex\s+([IVXLCDM]+)", text, re.IGNORECASE):
+        refs.add(f"annex-{m.group(1).upper()}")
+    return list(refs)
+
+
+def _extract_actors(text: str) -> list[str]:
+    found: set[str] = set()
+    for pattern, label in _ACTOR_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            found.add(label)
+    return sorted(found)
+
+
+def _extract_concepts(text: str) -> list[str]:
+    found: set[str] = set()
+    for pattern, label in _CONCEPT_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            found.add(label)
+    return sorted(found)
+
+
+# ── Main pipeline ─────────────────────────────────────────────────────────────
 
 class EUAIActIngestionPipeline:
     """
-    Pipeline for ingesting the EU AI Act into vector + graph stores.
+    Parse the EU AI Act OJ XHTML and build hierarchical LegalChunks.
 
-    Steps:
-    1. Parse HTML → structured text
-    2. Hierarchical chunking: Chapter → Article → Paragraph → Point
-    3. Extract cross-references (e.g., "referred to in Article 6(1)")
-    4. Generate embeddings via configured embedding provider
-    5. Store chunks in Qdrant (vectors) and Neo4j (graph relations)
+    Hierarchy: Chapter → Article → Paragraph
+    Graph nodes: Chapter | Article | Paragraph | Concept | Actor
     """
 
     def __init__(self, source_path: Path):
         self.source_path = source_path
         self.chunks: list[LegalChunk] = []
 
-    def parse_html(self) -> str:
-        """Parse HTML file and extract body text."""
+    # ── Parsing ──────────────────────────────────────────────────────────────
+
+    def _load_soup(self) -> BeautifulSoup:
         html = self.source_path.read_text(encoding="utf-8")
-        soup = BeautifulSoup(html, "lxml")
-        # Remove script/style tags
-        for tag in soup(["script", "style", "nav", "header", "footer"]):
-            tag.decompose()
-        return soup.get_text(separator="\n", strip=True)
+        return BeautifulSoup(html, "lxml")
 
-    def extract_articles(self, text: str) -> list[LegalChunk]:
+    def _chapter_title(self, soup: BeautifulSoup, cpt_id: str) -> str:
+        """Extract clean chapter title from its .tit_1 sub-element."""
+        tit = soup.find(id=f"{cpt_id}.tit_1")
+        if tit:
+            return _clean(tit.get_text())
+        # Fallback: first non-blank line after 'CHAPTER X'
+        el = soup.find(id=cpt_id)
+        if el:
+            lines = [l.strip() for l in el.get_text().splitlines() if l.strip()]
+            return lines[1] if len(lines) > 1 else lines[0]
+        return cpt_id
+
+    def _article_title(self, art_el: BeautifulSoup) -> str:
+        tit = art_el.find(class_="oj-sti-art")
+        if tit:
+            return _clean(tit.get_text())
+        return ""
+
+    def _paragraph_chunks(
+        self, art_el: BeautifulSoup, article_id: str, chapter_id: str
+    ) -> list[LegalChunk]:
+        """Extract paragraph-level chunks from an article element.
+
+        Para divs have ids like '050.001', '006.002', etc.
         """
-        Extract articles from the full text using regex patterns.
-
-        This is a skeleton — the actual regex will be tuned after reviewing
-        the downloaded document's exact formatting.
-        """
-        # Pattern: "Article N" followed by title and content
-        article_pattern = re.compile(
-            r"(Article\s+(\d+))\s*\n+([^\n]+)\n(.*?)(?=Article\s+\d+\s*\n|ANNEX|$)",
-            re.DOTALL | re.IGNORECASE,
-        )
-
-        chunks = []
-        for match in article_pattern.finditer(text):
-            article_num = match.group(2)
-            title = match.group(3).strip()
-            content = match.group(4).strip()
-
-            chunk_id = f"art-{article_num}"
-            chunk = LegalChunk(
-                metadata=LegalChunkMetadata(
-                    chunk_id=chunk_id,
-                    article_id=chunk_id,
-                    title=f"Article {article_num} — {title}",
-                    level="article",
-                ),
-                text=content,
-                references=self._extract_references(content),
+        chunks: list[LegalChunk] = []
+        para_divs = art_el.find_all("div", id=re.compile(r"^\d{3}\.\d{3}$"))
+        for div in para_divs:
+            raw = _clean(div.get_text())
+            # Strip leading "N.   " paragraph number
+            text = re.sub(r"^\d+\.\s+", "", raw)
+            if not text:
+                continue
+            para_id = div.get("id", "")
+            # Derive human paragraph number from last 3 digits  (e.g. '001' → 1)
+            para_num = int(para_id.split(".")[-1]) if "." in para_id else 0
+            chunk_id = f"{article_id}-p{para_num}"
+            chunks.append(
+                LegalChunk(
+                    metadata=LegalChunkMetadata(
+                        chunk_id=chunk_id,
+                        chapter_id=chapter_id,
+                        article_id=article_id,
+                        paragraph_id=chunk_id,
+                        parent_id=article_id,
+                        title=f"Paragraph {para_num}",
+                        level="paragraph",
+                    ),
+                    text=text,
+                    references=_extract_references(text),
+                    actors=_extract_actors(text),
+                    concepts=_extract_concepts(text),
+                )
             )
-            chunks.append(chunk)
-
-            # Sub-chunk paragraphs
-            paragraphs = self._split_paragraphs(content, chunk_id)
-            chunks.extend(paragraphs)
-
         return chunks
 
-    def extract_annexes(self, text: str) -> list[LegalChunk]:
-        """Extract annexes from the full text."""
-        annex_pattern = re.compile(
-            r"(ANNEX\s+([IVXLCDM]+))\s*\n+([^\n]+)\n(.*?)(?=ANNEX\s+[IVXLCDM]+\s*\n|$)",
-            re.DOTALL | re.IGNORECASE,
-        )
+    def parse(self) -> list[LegalChunk]:
+        """
+        Full parse pass.
 
-        chunks = []
-        for match in annex_pattern.finditer(text):
-            annex_num = match.group(2)
-            title = match.group(3).strip()
-            content = match.group(4).strip()
+        Returns flat list of LegalChunks at article + paragraph level,
+        plus annex-level chunks.
+        """
+        soup = self._load_soup()
+        chunks: list[LegalChunk] = []
 
-            chunk_id = f"annex-{annex_num.lower()}"
-            chunk = LegalChunk(
-                metadata=LegalChunkMetadata(
-                    chunk_id=chunk_id,
-                    title=f"Annex {annex_num} — {title}",
-                    level="chapter",
-                ),
-                text=content,
-                references=self._extract_references(content),
+        # ── Chapters ──────────────────────────────────────────────────────────
+        roman = re.compile(r"^cpt_[IVXivx]+$")
+        chapter_ids = [
+            el.get("id")
+            for el in soup.find_all(id=roman)
+            if el.get("id") and "." not in el.get("id", "")
+        ]
+
+        for cpt_id in chapter_ids:
+            chapter_title = self._chapter_title(soup, cpt_id)
+            chapter_num = cpt_id.replace("cpt_", "").upper()
+
+            # Chunk: chapter summary (just the title, used for graph node creation)
+            chunks.append(
+                LegalChunk(
+                    metadata=LegalChunkMetadata(
+                        chunk_id=cpt_id,
+                        chapter_id=cpt_id,
+                        title=f"Chapter {chapter_num} — {chapter_title}",
+                        level="chapter",
+                    ),
+                    text=chapter_title,
+                    references=[],
+                    actors=[],
+                    concepts=[],
+                )
             )
-            chunks.append(chunk)
 
+            # ── Articles within this chapter ──────────────────────────────────
+            cpt_el = soup.find(id=cpt_id)
+            if cpt_el is None:
+                continue
+
+            art_els = cpt_el.find_all("div", id=re.compile(r"^art_\d+$"))
+            for art_el in art_els:
+                art_id = art_el.get("id", "")           # e.g. "art_50"
+                art_num_str = art_id.replace("art_", "")
+                article_id = f"art-{art_num_str}"
+                art_title = self._article_title(art_el)
+                art_text = _clean(art_el.get_text())
+
+                # Article-level chunk
+                chunks.append(
+                    LegalChunk(
+                        metadata=LegalChunkMetadata(
+                            chunk_id=article_id,
+                            chapter_id=cpt_id,
+                            article_id=article_id,
+                            title=f"Article {art_num_str}" + (f" — {art_title}" if art_title else ""),
+                            level="article",
+                        ),
+                        text=art_text,
+                        references=_extract_references(art_text),
+                        actors=_extract_actors(art_text),
+                        concepts=_extract_concepts(art_text),
+                    )
+                )
+
+                # Paragraph-level sub-chunks
+                chunks.extend(self._paragraph_chunks(art_el, article_id, cpt_id))
+
+        # ── Annexes ───────────────────────────────────────────────────────────
+        for anx_el in soup.find_all(id=re.compile(r"^anx_[IVXivx]+$")):
+            anx_id = anx_el.get("id", "")
+            anx_num = anx_id.replace("anx_", "").upper()
+            anx_text = _clean(anx_el.get_text())
+            # Derive short title from first non-blank line after "ANNEX X"
+            lines = [l.strip() for l in anx_el.get_text().splitlines() if l.strip()]
+            anx_title = lines[1] if len(lines) > 1 else anx_num
+            chunk_id = f"annex-{anx_num}"
+            chunks.append(
+                LegalChunk(
+                    metadata=LegalChunkMetadata(
+                        chunk_id=chunk_id,
+                        title=f"Annex {anx_num} — {_clean(anx_title)}",
+                        level="annex",
+                    ),
+                    text=anx_text,
+                    references=_extract_references(anx_text),
+                    actors=_extract_actors(anx_text),
+                    concepts=_extract_concepts(anx_text),
+                )
+            )
+
+        self.chunks = chunks
         return chunks
 
-    def _split_paragraphs(self, article_text: str, parent_id: str) -> list[LegalChunk]:
-        """Split an article into numbered paragraphs."""
-        para_pattern = re.compile(r"(\d+)\.\s+(.*?)(?=\d+\.\s+|$)", re.DOTALL)
-        chunks = []
-
-        for match in para_pattern.finditer(article_text):
-            para_num = match.group(1)
-            para_text = match.group(2).strip()
-            chunk_id = f"{parent_id}-{para_num}"
-
-            chunk = LegalChunk(
-                metadata=LegalChunkMetadata(
-                    chunk_id=chunk_id,
-                    article_id=parent_id,
-                    paragraph_id=chunk_id,
-                    parent_id=parent_id,
-                    title=f"Paragraph {para_num}",
-                    level="paragraph",
-                ),
-                text=para_text,
-                references=self._extract_references(para_text),
-            )
-            chunks.append(chunk)
-
-        return chunks
-
-    def _extract_references(self, text: str) -> list[str]:
-        """Extract cross-references to other articles/annexes from text."""
-        refs = set()
-
-        # Match "Article N" references
-        for m in re.finditer(r"Article\s+(\d+)", text, re.IGNORECASE):
-            refs.add(f"art-{m.group(1)}")
-
-        # Match "Annex IV" style references
-        for m in re.finditer(r"Annex\s+([IVXLCDM]+)", text, re.IGNORECASE):
-            refs.add(f"annex-{m.group(1).lower()}")
-
-        return list(refs)
-
-    async def run(self) -> list[LegalChunk]:
-        """
-        Execute the full ingestion pipeline.
-
-        Returns all chunks (for downstream embedding + graph insertion).
-        """
-        raw_text = self.parse_html()
-        self.chunks = self.extract_articles(raw_text) + self.extract_annexes(raw_text)
-        return self.chunks
+    # ── Storage helpers ───────────────────────────────────────────────────────
 
     async def store_vectors(self, chunks: list[LegalChunk]) -> int:
-        """Embed chunks and store in Qdrant. Returns count stored."""
+        """Embed chunks and upsert to Qdrant. Returns count stored."""
         from app.rag.vector_store import embed_text, get_qdrant_client
+        from qdrant_client.models import PointStruct
+        import uuid
 
         client = await get_qdrant_client()
         stored = 0
 
         for chunk in chunks:
+            if not chunk.text.strip():
+                continue
             embedding = await embed_text(chunk.text[:8000])
-            # TODO: Upsert to Qdrant collection
+            point = PointStruct(
+                id=str(uuid.uuid5(uuid.NAMESPACE_DNS, chunk.metadata.chunk_id)),
+                vector=embedding,
+                payload={
+                    "chunk_id": chunk.metadata.chunk_id,
+                    "article_id": chunk.metadata.article_id,
+                    "chapter_id": chunk.metadata.chapter_id,
+                    "paragraph_id": chunk.metadata.paragraph_id,
+                    "title": chunk.metadata.title,
+                    "level": chunk.metadata.level,
+                    "text": chunk.text[:2000],
+                    "actors": chunk.actors,
+                    "concepts": chunk.concepts,
+                },
+            )
+            await client.upsert(
+                collection_name="eu_ai_act_chunks", points=[point]
+            )
             stored += 1
 
         return stored
 
     async def store_graph(self, chunks: list[LegalChunk]) -> int:
-        """Create nodes and edges in Neo4j. Returns count of edges created."""
-        from app.rag.graph_store import get_neo4j_driver
+        """Create Neo4j nodes + edges from chunks. Returns edge count."""
+        from app.rag.graph_store import (
+            ensure_schema,
+            upsert_chapter,
+            upsert_article,
+            upsert_paragraph,
+            upsert_concept,
+            upsert_actor,
+            link_chapter_article,
+            link_article_paragraph,
+            link_article_reference,
+            link_article_concept,
+            link_article_actor,
+        )
 
-        driver = await get_neo4j_driver()
+        await ensure_schema()
         edges = 0
+
+        # Build a quick lookup: chunk_id → chunk
+        by_id: dict[str, LegalChunk] = {c.metadata.chunk_id: c for c in chunks}
+
+        for chunk in chunks:
+            lvl = chunk.metadata.level
+            if lvl == "chapter":
+                await upsert_chapter(chunk.metadata.chunk_id, chunk.metadata.title)
+            elif lvl == "article":
+                await upsert_article(
+                    chunk.metadata.chunk_id,
+                    chunk.metadata.title,
+                    chunk.text,
+                )
+                if chunk.metadata.chapter_id:
+                    await link_chapter_article(
+                        chunk.metadata.chapter_id, chunk.metadata.chunk_id
+                    )
+                    edges += 1
+                # REFERENCES edges
+                for ref_id in chunk.references:
+                    if ref_id != chunk.metadata.chunk_id and ref_id in by_id:
+                        await link_article_reference(chunk.metadata.chunk_id, ref_id)
+                        edges += 1
+                # REGULATES edges
+                for concept in chunk.concepts:
+                    await upsert_concept(concept)
+                    await link_article_concept(chunk.metadata.chunk_id, concept)
+                    edges += 1
+                # IMPOSES_OBLIGATION_ON edges
+                for actor in chunk.actors:
+                    await upsert_actor(actor)
+                    await link_article_actor(chunk.metadata.chunk_id, actor)
+                    edges += 1
+            elif lvl == "paragraph":
+                await upsert_paragraph(
+                    chunk.metadata.chunk_id,
+                    chunk.metadata.article_id or "",
+                    chunk.text,
+                )
+                if chunk.metadata.article_id:
+                    await link_article_paragraph(
+                        chunk.metadata.article_id, chunk.metadata.chunk_id
+                    )
+                    edges += 1
+
+        return edges
+
+    async def run(self) -> list[LegalChunk]:
+        """Execute the full ingestion pipeline: parse → return chunks."""
+        self.chunks = self.parse()
+        return self.chunks
 
         async with driver.session() as session:
             for chunk in chunks:
