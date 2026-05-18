@@ -1,10 +1,11 @@
-"""Hybrid retriever — Qdrant vector search + Neo4j graph expansion.
+"""Hybrid retriever — Qdrant hybrid search (dense+BM25) + Neo4j graph expansion.
 
 Search pipeline:
-  1. Embed query via configured embedding provider
-  2. Qdrant top-K similarity search on 'eu_ai_act_chunks'
-  3. For each vector hit, expand 2 hops in Neo4j (REFERENCES / CONTAINS)
-  4. Merge, deduplicate, return enriched LegalChunk list
+  1. Dense embed query → Qdrant cosine similarity (semantic)
+  2. Sparse BM25 query → Qdrant keyword match (exact terms like "Article 6(1)")
+  3. Fuse results with Reciprocal Rank Fusion (RRF)
+  4. For each hit, expand 2 hops in Neo4j (REFERENCES / CONTAINS / REGULATES)
+  5. Merge, deduplicate, return enriched chunk list
 """
 
 import logging
@@ -17,12 +18,12 @@ logger = logging.getLogger(__name__)
 
 async def hybrid_search(query: str, top_k: int = 5) -> list[LegalChunk]:
     """
-    Hybrid vector + graph search.
+    Hybrid vector + sparse + graph search.
 
     Returns LegalChunk-compatible dicts (used by the Legal Retriever agent).
     Falls back to empty list if vector / graph stores are not yet populated.
     """
-    vector_results = await _vector_search(query, top_k=top_k)
+    vector_results = await _hybrid_vector_search(query, top_k=top_k)
     if not vector_results:
         return []
 
@@ -56,16 +57,37 @@ async def hybrid_search(query: str, top_k: int = 5) -> list[LegalChunk]:
     return expanded
 
 
-async def _vector_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
-    """Search Qdrant for semantically similar legal chunks."""
+async def _hybrid_vector_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
+    """Qdrant hybrid: dense + sparse BM25 with RRF fusion."""
     try:
-        from app.rag.vector_store import embed_text, get_qdrant_client
+        from qdrant_client.models import (
+            FusionQuery,
+            Fusion,
+            Prefetch,
+            SparseVector,
+        )
+        from app.rag.vector_store import embed_text, get_qdrant_client, build_sparse_vector
 
         embedding = await embed_text(query)
+        indices, values = build_sparse_vector(query)
         client = await get_qdrant_client()
-        hits = await client.search(
+
+        # Use query_points with prefetch for hybrid RRF fusion
+        hits = await client.query_points(
             collection_name="eu_ai_act_chunks",
-            query_vector=embedding,
+            prefetch=[
+                Prefetch(
+                    query=embedding,
+                    using="dense",
+                    limit=top_k * 2,
+                ),
+                Prefetch(
+                    query=SparseVector(indices=indices, values=values),
+                    using="bm25",
+                    limit=top_k * 2,
+                ),
+            ],
+            query=FusionQuery(fusion=Fusion.RRF),
             limit=top_k,
             with_payload=True,
         )
@@ -79,10 +101,10 @@ async def _vector_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
                 "actors": h.payload.get("actors", []),
                 "concepts": h.payload.get("concepts", []),
             }
-            for h in hits
+            for h in hits.points
         ]
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Vector search unavailable: %s", exc)
+        logger.warning("Hybrid vector search unavailable: %s", exc)
         return []
 
 

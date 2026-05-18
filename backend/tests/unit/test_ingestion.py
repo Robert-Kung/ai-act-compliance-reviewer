@@ -110,3 +110,35 @@ class TestParser:
     def test_no_empty_article_text(self, chunks):
         empty = [c for c in chunks if c.metadata.level == "article" and not c.text.strip()]
         assert len(empty) == 0, f"Articles with empty text: {[c.metadata.chunk_id for c in empty]}"
+
+    def test_definitions_extracted(self, chunks):
+        defs = [c for c in chunks if c.metadata.level == "definition"]
+        assert len(defs) >= 60, f"Expected 60+ definitions, got {len(defs)}"
+
+    def test_definition_has_term(self, chunks):
+        defs = [c for c in chunks if c.metadata.level == "definition"]
+        with_terms = [d for d in defs if d.metadata.term and "definition-" not in d.metadata.term]
+        assert len(with_terms) >= 50, "Most definitions should have extracted terms"
+
+    def test_definition_ai_system(self, chunks):
+        ai_def = next(
+            (c for c in chunks if c.metadata.level == "definition" and c.metadata.term == "AI system"),
+            None,
+        )
+        assert ai_def is not None
+        assert "machine-based system" in ai_def.text
+
+    def test_art16_list_items(self, chunks):
+        art16_items = [
+            c for c in chunks
+            if c.metadata.article_id == "art-16" and c.metadata.level == "paragraph"
+        ]
+        assert len(art16_items) >= 10, f"Art.16 should have 10+ list items, got {len(art16_items)}"
+
+    def test_annex_references_in_articles(self, chunks):
+        articles_ref_annex = [
+            c for c in chunks
+            if c.metadata.level == "article"
+            and any(r.startswith("annex-") for r in c.references)
+        ]
+        assert len(articles_ref_annex) > 10, "Many articles should reference annexes"

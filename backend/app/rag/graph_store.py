@@ -1,10 +1,13 @@
 """Graph store operations — Neo4j driver + enriched EU AI Act schema.
 
-Node labels : Chapter | Article | Paragraph | Concept | Actor
+Node labels : Chapter | Article | Paragraph | Definition | Annex | Concept | Actor
 Relationship types:
   (:Chapter)-[:CONTAINS]->(:Article)
   (:Article)-[:CONTAINS]->(:Paragraph)
+  (:Article)-[:DEFINES]->(:Definition)
   (:Article)-[:REFERENCES]->(:Article)
+  (:Article)-[:REFERENCES]->(:Annex)
+  (:Annex)-[:REFERENCED_BY]->(:Article)
   (:Article)-[:REGULATES]->(:Concept)
   (:Article)-[:IMPOSES_OBLIGATION_ON]->(:Actor)
 """
@@ -29,11 +32,13 @@ async def ensure_schema() -> None:
     """Create uniqueness constraints and indexes for all node types."""
     driver = await get_neo4j_driver()
     constraints = [
-        "CREATE CONSTRAINT chapter_id IF NOT EXISTS FOR (n:Chapter)    REQUIRE n.id IS UNIQUE",
-        "CREATE CONSTRAINT article_id IF NOT EXISTS FOR (n:Article)    REQUIRE n.id IS UNIQUE",
-        "CREATE CONSTRAINT paragraph_id IF NOT EXISTS FOR (n:Paragraph) REQUIRE n.id IS UNIQUE",
-        "CREATE CONSTRAINT concept_name IF NOT EXISTS FOR (n:Concept)   REQUIRE n.name IS UNIQUE",
-        "CREATE CONSTRAINT actor_name IF NOT EXISTS FOR (n:Actor)      REQUIRE n.name IS UNIQUE",
+        "CREATE CONSTRAINT chapter_id IF NOT EXISTS FOR (n:Chapter)      REQUIRE n.id IS UNIQUE",
+        "CREATE CONSTRAINT article_id IF NOT EXISTS FOR (n:Article)      REQUIRE n.id IS UNIQUE",
+        "CREATE CONSTRAINT paragraph_id IF NOT EXISTS FOR (n:Paragraph)  REQUIRE n.id IS UNIQUE",
+        "CREATE CONSTRAINT definition_id IF NOT EXISTS FOR (n:Definition) REQUIRE n.id IS UNIQUE",
+        "CREATE CONSTRAINT annex_id IF NOT EXISTS FOR (n:Annex)          REQUIRE n.id IS UNIQUE",
+        "CREATE CONSTRAINT concept_name IF NOT EXISTS FOR (n:Concept)    REQUIRE n.name IS UNIQUE",
+        "CREATE CONSTRAINT actor_name IF NOT EXISTS FOR (n:Actor)        REQUIRE n.name IS UNIQUE",
     ]
     async with driver.session() as session:
         for stmt in constraints:
@@ -89,6 +94,26 @@ async def upsert_actor(name: str) -> None:
         await session.run(
             "MERGE (n:Actor {name: $name})",
             name=name,
+        )
+    await driver.close()
+
+
+async def upsert_definition(def_id: str, term: str, meaning: str, article_id: str) -> None:
+    driver = await get_neo4j_driver()
+    async with driver.session() as session:
+        await session.run(
+            "MERGE (n:Definition {id: $id}) SET n.term = $term, n.meaning = $meaning, n.article_id = $article_id",
+            id=def_id, term=term, meaning=meaning[:2000], article_id=article_id,
+        )
+    await driver.close()
+
+
+async def upsert_annex(annex_id: str, title: str, text: str) -> None:
+    driver = await get_neo4j_driver()
+    async with driver.session() as session:
+        await session.run(
+            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text",
+            id=annex_id, title=title, text=text[:4000],
         )
     await driver.close()
 
@@ -156,6 +181,34 @@ async def link_article_actor(article_id: str, actor_name: str) -> None:
             MERGE (a)-[:IMPOSES_OBLIGATION_ON]->(ac)
             """,
             aid=article_id, name=actor_name,
+        )
+    await driver.close()
+
+
+async def link_article_defines(article_id: str, definition_id: str) -> None:
+    driver = await get_neo4j_driver()
+    async with driver.session() as session:
+        await session.run(
+            """
+            MATCH (a:Article {id: $aid}), (d:Definition {id: $did})
+            MERGE (a)-[:DEFINES]->(d)
+            """,
+            aid=article_id, did=definition_id,
+        )
+    await driver.close()
+
+
+async def link_annex_referenced_by(annex_id: str, article_id: str) -> None:
+    """Bidirectional: Article REFERENCES Annex, Annex REFERENCED_BY Article."""
+    driver = await get_neo4j_driver()
+    async with driver.session() as session:
+        await session.run(
+            """
+            MATCH (a:Article {id: $aid}), (anx:Annex {id: $anx_id})
+            MERGE (a)-[:REFERENCES]->(anx)
+            MERGE (anx)-[:REFERENCED_BY]->(a)
+            """,
+            aid=article_id, anx_id=annex_id,
         )
     await driver.close()
 

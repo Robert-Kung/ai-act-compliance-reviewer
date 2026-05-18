@@ -8,8 +8,9 @@ Source: EUR-Lex Official Journal XHTML (OJ:L_202401689)
   - 180 Recitals  (rct_1 … rct_180)
 
 Graph schema (Neo4j):
-  Nodes : Chapter | Article | Paragraph | Concept | Actor
-  Edges : CONTAINS | REFERENCES | IMPOSES_OBLIGATION_ON | REGULATES
+  Nodes : Chapter | Article | Paragraph | Definition | Annex | Concept | Actor
+  Edges : CONTAINS | REFERENCES | REFERENCED_BY | DEFINES |
+          IMPOSES_OBLIGATION_ON | REGULATES
 """
 
 import re
@@ -73,7 +74,8 @@ class LegalChunkMetadata:
     paragraph_id: Optional[str] = None
     parent_id: Optional[str] = None
     title: str = ""
-    level: str = "article"  # chapter | article | paragraph | annex
+    level: str = "article"  # chapter | article | paragraph | definition | annex
+    term: Optional[str] = None  # for definitions only
 
 
 @dataclass
@@ -200,6 +202,88 @@ class EUAIActIngestionPipeline:
             )
         return chunks
 
+    def _definition_chunks(
+        self, art_el: BeautifulSoup, article_id: str, chapter_id: str
+    ) -> list[LegalChunk]:
+        """Extract definitions from Art.3-style articles (table-based numbered defs).
+
+        Each definition is a <table> with rows: (N) 'term' means ...
+        """
+        chunks: list[LegalChunk] = []
+        tables = art_el.find_all("table")
+        for table in tables:
+            rows = table.find_all("tr")
+            for row in rows:
+                tds = row.find_all("td")
+                if len(tds) < 2:
+                    continue
+                num_text = _clean(tds[0].get_text()).strip("() ")
+                def_text = _clean(tds[1].get_text())
+                if not def_text:
+                    continue
+                # Extract the term: text between quotes (various styles)
+                term_match = re.search(r"[\u2018\u2019\u201c\u201d''\u0060\"]+([^'\u2019\u201d\"]+)[\u2018\u2019\u201c\u201d''\u0060\"]+\s+means", def_text)
+                term = term_match.group(1).strip() if term_match else f"definition-{num_text}"
+                chunk_id = f"{article_id}-def-{num_text}"
+                chunks.append(
+                    LegalChunk(
+                        metadata=LegalChunkMetadata(
+                            chunk_id=chunk_id,
+                            chapter_id=chapter_id,
+                            article_id=article_id,
+                            parent_id=article_id,
+                            title=f"Definition ({num_text}): {term}",
+                            level="definition",
+                            term=term,
+                        ),
+                        text=def_text,
+                        references=_extract_references(def_text),
+                        actors=_extract_actors(def_text),
+                        concepts=_extract_concepts(def_text),
+                    )
+                )
+        return chunks
+
+    def _table_list_chunks(
+        self, art_el: BeautifulSoup, article_id: str, chapter_id: str
+    ) -> list[LegalChunk]:
+        """Extract list-type obligations from articles like Art.16, 66.
+
+        Each <table> = one lettered item (a), (b), (c), etc.
+        These are grouped as paragraph-level chunks under the article.
+        """
+        chunks: list[LegalChunk] = []
+        tables = art_el.find_all("table")
+        for idx, table in enumerate(tables, 1):
+            rows = table.find_all("tr")
+            for row in rows:
+                tds = row.find_all("td")
+                if len(tds) < 2:
+                    continue
+                point_label = _clean(tds[0].get_text()).strip("() ")
+                point_text = _clean(tds[1].get_text())
+                if not point_text:
+                    continue
+                chunk_id = f"{article_id}-pt-{point_label or idx}"
+                chunks.append(
+                    LegalChunk(
+                        metadata=LegalChunkMetadata(
+                            chunk_id=chunk_id,
+                            chapter_id=chapter_id,
+                            article_id=article_id,
+                            paragraph_id=chunk_id,
+                            parent_id=article_id,
+                            title=f"Point ({point_label})",
+                            level="paragraph",
+                        ),
+                        text=point_text,
+                        references=_extract_references(point_text),
+                        actors=_extract_actors(point_text),
+                        concepts=_extract_concepts(point_text),
+                    )
+                )
+        return chunks
+
     def parse(self) -> list[LegalChunk]:
         """
         Full parse pass.
@@ -268,8 +352,20 @@ class EUAIActIngestionPipeline:
                     )
                 )
 
-                # Paragraph-level sub-chunks
-                chunks.extend(self._paragraph_chunks(art_el, article_id, cpt_id))
+                # Sub-chunking strategy based on article type
+                para_divs = art_el.find_all("div", id=re.compile(r"^\d{3}\.\d{3}$"))
+                tables = art_el.find_all("table")
+
+                if para_divs:
+                    # Standard articles with numbered paragraphs
+                    chunks.extend(self._paragraph_chunks(art_el, article_id, cpt_id))
+                elif art_num_str == "3" and len(tables) > 10:
+                    # Art.3: Definitions (79 table items)
+                    chunks.extend(self._definition_chunks(art_el, article_id, cpt_id))
+                elif len(tables) >= 3:
+                    # List-type articles (Art.16, 66, 113, etc.)
+                    chunks.extend(self._table_list_chunks(art_el, article_id, cpt_id))
+                # else: short single-paragraph — article-level chunk is sufficient
 
         # ── Annexes ───────────────────────────────────────────────────────────
         for anx_el in soup.find_all(id=re.compile(r"^anx_[IVXivx]+$")):
@@ -300,11 +396,17 @@ class EUAIActIngestionPipeline:
     # ── Storage helpers ───────────────────────────────────────────────────────
 
     async def store_vectors(self, chunks: list[LegalChunk]) -> int:
-        """Embed chunks and upsert to Qdrant. Returns count stored."""
-        from app.rag.vector_store import embed_text, get_qdrant_client
-        from qdrant_client.models import PointStruct
+        """Embed chunks and upsert to Qdrant with dense + sparse vectors."""
+        from app.rag.vector_store import (
+            embed_text,
+            get_qdrant_client,
+            ensure_collection,
+            build_sparse_vector,
+        )
+        from qdrant_client.models import PointStruct, SparseVector
         import uuid
 
+        await ensure_collection()
         client = await get_qdrant_client()
         stored = 0
 
@@ -312,9 +414,13 @@ class EUAIActIngestionPipeline:
             if not chunk.text.strip():
                 continue
             embedding = await embed_text(chunk.text[:8000])
+            indices, values = build_sparse_vector(chunk.text)
             point = PointStruct(
                 id=str(uuid.uuid5(uuid.NAMESPACE_DNS, chunk.metadata.chunk_id)),
-                vector=embedding,
+                vector={
+                    "dense": embedding,
+                    "bm25": SparseVector(indices=indices, values=values),
+                },
                 payload={
                     "chunk_id": chunk.metadata.chunk_id,
                     "article_id": chunk.metadata.article_id,
@@ -325,6 +431,7 @@ class EUAIActIngestionPipeline:
                     "text": chunk.text[:2000],
                     "actors": chunk.actors,
                     "concepts": chunk.concepts,
+                    "term": chunk.metadata.term,
                 },
             )
             await client.upsert(
@@ -341,6 +448,8 @@ class EUAIActIngestionPipeline:
             upsert_chapter,
             upsert_article,
             upsert_paragraph,
+            upsert_definition,
+            upsert_annex,
             upsert_concept,
             upsert_actor,
             link_chapter_article,
@@ -348,6 +457,8 @@ class EUAIActIngestionPipeline:
             link_article_reference,
             link_article_concept,
             link_article_actor,
+            link_article_defines,
+            link_annex_referenced_by,
         )
 
         await ensure_schema()
@@ -355,6 +466,10 @@ class EUAIActIngestionPipeline:
 
         # Build a quick lookup: chunk_id → chunk
         by_id: dict[str, LegalChunk] = {c.metadata.chunk_id: c for c in chunks}
+        # Collect all annex IDs for reverse edge building
+        annex_ids: set[str] = {
+            c.metadata.chunk_id for c in chunks if c.metadata.level == "annex"
+        }
 
         for chunk in chunks:
             lvl = chunk.metadata.level
@@ -371,11 +486,16 @@ class EUAIActIngestionPipeline:
                         chunk.metadata.chapter_id, chunk.metadata.chunk_id
                     )
                     edges += 1
-                # REFERENCES edges
+                # REFERENCES edges (article → article)
                 for ref_id in chunk.references:
-                    if ref_id != chunk.metadata.chunk_id and ref_id in by_id:
-                        await link_article_reference(chunk.metadata.chunk_id, ref_id)
-                        edges += 1
+                    if ref_id != chunk.metadata.chunk_id:
+                        if ref_id in by_id:
+                            await link_article_reference(chunk.metadata.chunk_id, ref_id)
+                            edges += 1
+                        # Annex reverse edge
+                        if ref_id in annex_ids:
+                            await link_annex_referenced_by(ref_id, chunk.metadata.chunk_id)
+                            edges += 1
                 # REGULATES edges
                 for concept in chunk.concepts:
                     await upsert_concept(concept)
@@ -397,6 +517,24 @@ class EUAIActIngestionPipeline:
                         chunk.metadata.article_id, chunk.metadata.chunk_id
                     )
                     edges += 1
+            elif lvl == "definition":
+                await upsert_definition(
+                    chunk.metadata.chunk_id,
+                    chunk.metadata.term or "",
+                    chunk.text,
+                    chunk.metadata.article_id or "",
+                )
+                if chunk.metadata.article_id:
+                    await link_article_defines(
+                        chunk.metadata.article_id, chunk.metadata.chunk_id
+                    )
+                    edges += 1
+            elif lvl == "annex":
+                await upsert_annex(
+                    chunk.metadata.chunk_id,
+                    chunk.metadata.title,
+                    chunk.text,
+                )
 
         return edges
 
@@ -404,48 +542,3 @@ class EUAIActIngestionPipeline:
         """Execute the full ingestion pipeline: parse → return chunks."""
         self.chunks = self.parse()
         return self.chunks
-
-        async with driver.session() as session:
-            for chunk in chunks:
-                # Create node
-                await session.run(
-                    """
-                    MERGE (n:LegalNode {id: $id})
-                    SET n.title = $title, n.text = $text, n.level = $level
-                    """,
-                    id=chunk.metadata.chunk_id,
-                    title=chunk.metadata.title,
-                    text=chunk.text[:5000],
-                    level=chunk.metadata.level,
-                )
-
-                # Create parent-child edge
-                if chunk.metadata.parent_id:
-                    await session.run(
-                        """
-                        MATCH (parent:LegalNode {id: $parent_id})
-                        MATCH (child:LegalNode {id: $child_id})
-                        MERGE (parent)-[:HAS_CHILD]->(child)
-                        """,
-                        parent_id=chunk.metadata.parent_id,
-                        child_id=chunk.metadata.chunk_id,
-                    )
-                    edges += 1
-
-                # Create cross-reference edges
-                for ref_id in chunk.references:
-                    await session.run(
-                        """
-                        MERGE (target:LegalNode {id: $ref_id})
-                        WITH target
-                        MATCH (source:LegalNode {id: $source_id})
-                        MERGE (source)-[:REFERENCES]->(target)
-                        """,
-                        ref_id=ref_id,
-                        source_id=chunk.metadata.chunk_id,
-                    )
-                    edges += 1
-
-        await driver.close()
-        return edges
-# 6. Neo4j node/edge creation
