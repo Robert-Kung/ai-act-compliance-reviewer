@@ -3,49 +3,12 @@ import { AlertTriangle, CheckCircle, Info, ExternalLink, MessageSquareWarning, A
 import { motion } from 'motion/react';
 import type { GapReport } from '../App';
 
-const MOCK_REPORT: GapReport = {
-  job_id: 'mock',
-  summary: { high_risk: 1, medium_risk: 1, low_risk: 1, total_gaps: 3 },
-  gaps: [
-    {
-      id: 'gap-01',
-      severity: 'high',
-      title: 'Missing Transparency Disclaimer (Article 50)',
-      description: 'The architecture indicates the use of an LLM for conversational interface but lacks a mechanism to explicitly inform end-users they are interacting with an AI system.',
-      suggestion: 'Implement a mandatory disclaimer banner at the start of the chat session, e.g., "Hi, I am an AI assistant."',
-      tags: ['Transparency', 'Chatbots', 'Article 50'],
-      confidence: 0.942,
-      references: [{ node_id: 'art-50-1', text: 'Article 50: Transparency obligations for providers and deployers of certain AI systems\n\n1. Providers shall ensure that AI systems intended to interact directly with natural persons are designed and developed in such a way that the natural persons concerned are informed that they are interacting with an AI system, unless this is obvious from the point of view of a reasonable natural person who is reasonably well-informed, observant and circumspect, taking into account the circumstances and the context of use.\n\n2. Providers of AI systems, including GPAI systems, generating synthetic audio, image, video or text content, shall ensure that the outputs of the AI system are marked in a machine-readable format and detectable as artificially generated or manipulated.' }]
-    },
-    {
-      id: 'gap-02',
-      severity: 'medium',
-      title: 'Emotion Recognition in Workplace (Prohibited Risk Check)',
-      description: 'Voice-to-text module is integrated. Ensure no latent emotion recognition algorithms are active, as this constitutes a prohibited AI practice in workplace contexts under Article 5(1)(f).',
-      suggestion: 'Add an explicit configuration in the ASR module to disable voice-stress or emotion detection metadata extraction.',
-      tags: ['Prohibited', 'Emotion Recognition', 'Article 5'],
-      confidence: 0.87,
-      references: [{ node_id: 'art-5-f', text: 'Article 5: Prohibited AI Practices\n\n1. The following AI practices shall be prohibited:\n\n(f) the placing on the market, the putting into service for this specific purpose, or the use of AI systems to infer emotions of a natural person in the areas of workplace and education institutions, except where the use of the AI system is intended to be put in place or into the market for medical or safety reasons.\n\n...' }]
-    },
-    {
-      id: 'gap-03',
-      severity: 'low',
-      title: 'Human Oversight Logging (Article 14)',
-      description: 'Though the system has "No Direct Decision Making," interactions should be logged to allow for periodic human oversight if the AI generates harmful content.',
-      suggestion: 'Document the data retention policy for chat logs and ensure human reviewers have administrative access.',
-      tags: ['Oversight', 'Logging', 'Article 14'],
-      confidence: 0.78,
-      references: [{ node_id: 'art-14-2', text: 'Article 14: Human Oversight\n\n1. High-risk AI systems shall be designed and developed in such a way, including with appropriate human-machine interface tools, that they can be effectively overseen by natural persons during the period in which the AI system is in use.\n\n2. Human oversight shall aim at preventing or minimising the risks to health, safety or fundamental rights that may emerge when a high-risk AI system is used in accordance with its intended purpose or under conditions of reasonably foreseeable misuse...' }]
-    }
-  ],
-};
-
 interface Props {
   report?: GapReport | null;
 }
 
 export default function SplitView({ report }: Props) {
-  const data = report || MOCK_REPORT;
+  const data = report || { job_id: '', summary: { high_risk: 0, medium_risk: 0, low_risk: 0, total_gaps: 0 }, gaps: [] };
   const [activeGapIdx, setActiveGapIdx] = useState(0);
 
   const activeGap = data.gaps[activeGapIdx];

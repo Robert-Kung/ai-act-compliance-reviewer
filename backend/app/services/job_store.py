@@ -26,8 +26,6 @@ class Job:
     error: Optional[str] = None
     report: Optional[GapReport] = None
     messages: list[AgentMessage] = field(default_factory=list)
-    # Subscribers: asyncio.Queues for WebSocket connections
-    subscribers: list[asyncio.Queue] = field(default_factory=list)
 
 
 class JobStore:
@@ -35,6 +33,7 @@ class JobStore:
 
     def __init__(self):
         self._jobs: dict[str, Job] = {}
+        self._queues: dict[str, list[asyncio.Queue]] = {}
         self._lock = asyncio.Lock()
 
     async def create_job(self, job_id: str, filename: str) -> Job:
@@ -68,26 +67,25 @@ class JobStore:
         """Add a message and notify all subscribers."""
         if job_id in self._jobs:
             self._jobs[job_id].messages.append(message)
-            # Push to all WebSocket subscribers
-            for queue in self._jobs[job_id].subscribers:
+            for queue in self._queues.get(job_id, []):
                 try:
                     queue.put_nowait(message)
                 except asyncio.QueueFull:
-                    pass  # Drop if subscriber is slow
+                    pass
 
     async def subscribe(self, job_id: str) -> Optional[asyncio.Queue]:
         """Subscribe to real-time messages for a job. Returns a Queue."""
         if job_id not in self._jobs:
             return None
         queue: asyncio.Queue = asyncio.Queue(maxsize=100)
-        self._jobs[job_id].subscribers.append(queue)
+        self._queues.setdefault(job_id, []).append(queue)
         return queue
 
     async def unsubscribe(self, job_id: str, queue: asyncio.Queue):
         """Remove a subscriber queue."""
-        if job_id in self._jobs:
+        if job_id in self._queues:
             try:
-                self._jobs[job_id].subscribers.remove(queue)
+                self._queues[job_id].remove(queue)
             except ValueError:
                 pass
 

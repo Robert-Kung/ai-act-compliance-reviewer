@@ -31,26 +31,24 @@ async def hybrid_search(query: str, top_k: int = 5) -> list[LegalChunk]:
     seen_ids: set[str] = set()
 
     for hit in vector_results:
-        node_id: str = hit.get("chunk_id", "")
-        if node_id not in seen_ids:
-            seen_ids.add(node_id)
+        nid: str = hit.get("node_id", "")
+        if nid not in seen_ids:
+            seen_ids.add(nid)
             expanded.append(hit)
 
         # Graph expansion — add related nodes not yet in result set
-        related = await _graph_expand(node_id, hops=2)
+        related = await _graph_expand(nid, hops=2)
         for rel in related:
             rel_id = rel.get("id", "")
             if rel_id and rel_id not in seen_ids:
                 seen_ids.add(rel_id)
                 expanded.append(
                     {
-                        "chunk_id": rel_id,
-                        "title": rel.get("title", ""),
+                        "node_id": rel_id,
+                        "article": rel.get("title", ""),
                         "text": rel.get("text") or "",
-                        "score": hit.get("score", 0) * 0.8,  # discounted
-                        "level": "article",
-                        "actors": [],
-                        "concepts": [],
+                        "relevance_score": hit.get("relevance_score", 0) * 0.8,
+                        "related_nodes": [],
                     }
                 )
 
@@ -93,13 +91,11 @@ async def _hybrid_vector_search(query: str, top_k: int = 5) -> list[dict[str, An
         )
         return [
             {
-                "chunk_id": h.payload.get("chunk_id", ""),
-                "title": h.payload.get("title", ""),
+                "node_id": h.payload.get("chunk_id", ""),
+                "article": h.payload.get("title", ""),
                 "text": h.payload.get("text", ""),
-                "score": h.score,
-                "level": h.payload.get("level", "article"),
-                "actors": h.payload.get("actors", []),
-                "concepts": h.payload.get("concepts", []),
+                "relevance_score": h.score,
+                "related_nodes": h.payload.get("related_nodes", []),
             }
             for h in hits.points
         ]

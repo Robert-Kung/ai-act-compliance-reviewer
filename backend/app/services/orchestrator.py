@@ -8,7 +8,7 @@ Includes job execution with real-time message broadcasting via callback.
 """
 
 import asyncio
-from typing import Annotated, Callable, Optional, TypedDict
+from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
 
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
@@ -71,9 +71,14 @@ async def analyze_system(state: ComplianceState) -> dict:
         "messages": [
             AgentMessage(
                 agent=AgentName.SYSTEM_ANALYZER,
+                status=AgentStatus.WORKING,
+                message="Analyzing system architecture document...",
+            ),
+            AgentMessage(
+                agent=AgentName.SYSTEM_ANALYZER,
                 status=AgentStatus.DONE,
                 message=f"Extracted {len(features)} system features.",
-            )
+            ),
         ],
     }
 
@@ -90,9 +95,14 @@ async def retrieve_legal(state: ComplianceState) -> dict:
         "messages": [
             AgentMessage(
                 agent=AgentName.LEGAL_RETRIEVER,
+                status=AgentStatus.WORKING,
+                message="Querying vector and graph databases for relevant legislation...",
+            ),
+            AgentMessage(
+                agent=AgentName.LEGAL_RETRIEVER,
                 status=AgentStatus.DONE,
                 message=f"Retrieved {len(results)} legal chunks.",
-            )
+            ),
         ],
     }
 
@@ -108,9 +118,14 @@ async def audit_compliance(state: ComplianceState) -> dict:
         "messages": [
             AgentMessage(
                 agent=AgentName.COMPLIANCE_AUDITOR,
+                status=AgentStatus.WORKING,
+                message="Performing compliance gap analysis against EU AI Act...",
+            ),
+            AgentMessage(
+                agent=AgentName.COMPLIANCE_AUDITOR,
                 status=AgentStatus.DONE,
                 message=f"Identified {len(gaps)} compliance gaps.",
-            )
+            ),
         ],
     }
 
@@ -126,21 +141,34 @@ async def synthesize_report(state: ComplianceState) -> dict:
         "messages": [
             AgentMessage(
                 agent=AgentName.REPORT_SYNTHESIZER,
+                status=AgentStatus.WORKING,
+                message="Synthesizing final compliance report...",
+            ),
+            AgentMessage(
+                agent=AgentName.REPORT_SYNTHESIZER,
                 status=AgentStatus.DONE,
                 message="Final report generated.",
-            )
+            ),
         ],
     }
 
 
-# --- Conditional Edge: Should auditor retry retrieval? ---
+# --- Conditional Edges ---
 
 
-def should_retry_retrieval(state: ComplianceState) -> str:
-    """Router logic: if auditor flags insufficient context, retry retriever (max 2x)."""
-    if state.get("retriever_retries", 0) >= 2:
-        return "synthesize"
-    # TODO: Check if auditor flagged "needs_more_context" in gaps
+def route_after_retriever(state: ComplianceState) -> str:
+    """If retriever returned no results and retries remain, retry; else proceed to audit."""
+    if not state.get("retrieval_results") and state.get("retriever_retries", 0) < 2:
+        return "retrieve"
+    return "audit"
+
+
+def route_after_auditor(state: ComplianceState) -> str:
+    """If auditor flags 'needs_more_context' and retries remain, route back to retriever."""
+    gaps = state.get("compliance_gaps", [])
+    needs_more = any(g.id == "needs_more_context" for g in gaps if hasattr(g, "id"))
+    if needs_more and state.get("retriever_retries", 0) < 2:
+        return "retrieve"
     return "synthesize"
 
 
@@ -160,10 +188,14 @@ def build_compliance_graph() -> StateGraph:
     # Define edges
     graph.set_entry_point("analyze")
     graph.add_edge("analyze", "retrieve")
-    graph.add_edge("retrieve", "audit")
+    graph.add_conditional_edges(
+        "retrieve",
+        route_after_retriever,
+        {"retrieve": "retrieve", "audit": "audit"},
+    )
     graph.add_conditional_edges(
         "audit",
-        should_retry_retrieval,
+        route_after_auditor,
         {"synthesize": "synthesize", "retrieve": "retrieve"},
     )
     graph.add_edge("synthesize", END)
@@ -178,7 +210,7 @@ compliance_pipeline = build_compliance_graph().compile()
 # --- Job Execution ---
 
 # Type for message callback (used by WebSocket broadcaster)
-MessageCallback = Callable[[AgentMessage], None]
+MessageCallback = Callable[[AgentMessage], Awaitable[None]]
 
 
 async def run_compliance_job(
@@ -215,7 +247,7 @@ async def run_compliance_job(
 
     # Notify: pipeline starting
     if on_message:
-        on_message(
+        await on_message(
             AgentMessage(
                 agent=AgentName.ROUTER,
                 status=AgentStatus.WORKING,
@@ -233,7 +265,7 @@ async def run_compliance_job(
                 if isinstance(node_output, dict) and "messages" in node_output:
                     for msg in node_output["messages"]:
                         if isinstance(msg, AgentMessage):
-                            on_message(msg)
+                            await on_message(msg)
 
     # Extract final report from last state
     if final_state and "synthesize" in final_state:

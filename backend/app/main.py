@@ -12,11 +12,14 @@ from app.routers import agents, documents, reports
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup/shutdown lifecycle."""
-    # Startup: initialize connections
-    # TODO: init Qdrant, Neo4j, PostgreSQL connections
+    # Startup: validate required environment
+    settings = get_settings()
+    if settings.llm_provider == "openai" and not settings.openai_api_key:
+        raise RuntimeError("OPENAI_API_KEY required when LLM_PROVIDER=openai")
+    if settings.llm_provider == "gemini" and not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY required when LLM_PROVIDER=gemini")
+
     yield
-    # Shutdown: close connections
-    # TODO: close DB pools
 
 
 settings = get_settings()

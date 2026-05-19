@@ -42,16 +42,11 @@ async def _extract_text(content: bytes, filename: str) -> str:
 
 async def _run_job_background(job_id: str, document_text: str, filename: str):
     """Background task: run the compliance pipeline and store results."""
-    from app.models.agent import AgentMessage
-
     try:
         await job_store.update_status(job_id, JobStatus.PROCESSING)
 
-        def on_message(msg: AgentMessage):
-            asyncio.get_event_loop().call_soon_threadsafe(
-                asyncio.ensure_future,
-                job_store.add_message(job_id, msg),
-            )
+        async def on_message(msg):
+            await job_store.add_message(job_id, msg)
 
         report = await run_compliance_job(
             job_id=job_id,

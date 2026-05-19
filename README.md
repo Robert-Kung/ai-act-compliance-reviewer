@@ -67,3 +67,43 @@ The foundation for this infrastructure is built into `server.ts` using Express. 
 3. Start the production bundle using `npm start`.
 
 *The project natively supports hot module reloading constraints for stable iteration and provides standard `.env.example` configurations.*
+
+---
+
+## 🐳 Running the Full Stack (Docker Compose)
+
+### Prerequisites
+- Docker & Docker Compose v2+
+- An LLM provider configured (local vLLM, OpenAI key, or Gemini key)
+
+### Quick Start
+
+```bash
+# 1. Copy and configure environment
+cp backend/.env.example backend/.env
+# Edit backend/.env with your LLM_PROVIDER and API keys
+
+# 2. Start all services
+docker compose up --build
+
+# Services:
+#   Frontend:  http://localhost:3000
+#   Backend:   http://localhost:8000
+#   Qdrant:    http://localhost:6333
+#   Neo4j:     http://localhost:7474 (browser) / bolt://localhost:7687
+
+# 3. (First time) Ingest EU AI Act knowledge base
+docker compose exec backend python scripts/ingest_knowledge.py
+```
+
+### Architecture
+```
+┌─────────────┐     ┌──────────────┐     ┌─────────┐
+│  React UI   │────▶│ FastAPI      │────▶│ Qdrant  │
+│  (Vite)     │◀────│ + LangGraph  │────▶│ Neo4j   │
+└─────────────┘ WS  └──────────────┘     └─────────┘
+     :3000            :8000         Vector + Graph DB
+```
+
+### Environment Variables
+See `backend/.env.example` for all configurable options including LLM provider, embedding model, and database connection strings.
