@@ -23,8 +23,24 @@ async function startServer() {
   // Use JSON parsing for body payloads
   app.use(express.json());
 
-  // Setup Multer for document upload memory storage
-  const upload = multer({ storage: multer.memoryStorage() });
+  const ALLOWED_MIME_TYPES = new Set([
+    "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]);
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, cb) => {
+      if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error(`Unsupported file type: ${file.mimetype}`));
+      }
+    },
+  });
 
   // -------------------------------------------------------------
   // API Specifications & Architectures 

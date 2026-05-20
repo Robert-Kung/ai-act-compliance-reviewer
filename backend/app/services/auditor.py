@@ -1,5 +1,8 @@
 """Compliance Auditor Agent — performs gap analysis between system features and legal requirements."""
 
+import json
+import re
+
 from app.models.report import ComplianceGap, LegalReference
 from app.services import get_default_model, get_llm_client
 from app.services.orchestrator import LegalChunk, SystemFeature
@@ -41,13 +44,16 @@ async def run_auditor(
 
     # Format context for the LLM
     features_text = "\n".join(
-        f"- {f['name']} ({f['category']}): {f['description']}. Risks: {', '.join(f['risk_indicators'])}"
+        f"- {f.get('name','?')} ({f.get('category','?')}): {f.get('description','')}. Risks: {', '.join(f.get('risk_indicators', []))}"
         for f in system_features
     )
 
-    legal_text = "\n\n".join(
-        f"[{c['node_id']}] {c['article']}:\n{c['text']}" for c in legal_chunks
+    _MAX_CHUNK_CHARS = 400
+    _MAX_LEGAL_CHARS = 8_000
+    legal_text_full = "\n\n".join(
+        f"[{c['node_id']}] {c['article']}:\n{c['text'][:_MAX_CHUNK_CHARS]}" for c in legal_chunks
     )
+    legal_text = legal_text_full[:_MAX_LEGAL_CHARS]
 
     response = await client.chat.completions.create(
         model=model,
@@ -67,8 +73,6 @@ Perform a gap analysis. Return ONLY a JSON object with a \"gaps\" array (no mark
         temperature=0.2,
     )
 
-    import json, re
-
     content = response.choices[0].message.content or "{}"
     match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
     if match:
@@ -81,7 +85,13 @@ Perform a gap analysis. Return ONLY a JSON object with a \"gaps\" array (no mark
 
     gaps = []
     for g in gaps_raw:
-        refs = [LegalReference(**r) for r in g.get("references", [])]
+        refs = []
+        for r in g.get("references", []):
+            if isinstance(r, dict):
+                try:
+                    refs.append(LegalReference(**r))
+                except Exception:
+                    pass
         gaps.append(
             ComplianceGap(
                 id=g.get("id", f"gap-{len(gaps)+1:02d}"),
