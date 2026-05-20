@@ -70,21 +70,23 @@ async def _hybrid_vector_search(query: str, top_k: int = 5) -> list[dict[str, An
         indices, values = build_sparse_vector(query)
         client = await get_qdrant_client()
 
-        # Use query_points with prefetch for hybrid RRF fusion
-        hits = await client.query_points(
-            collection_name="eu_ai_act_chunks",
-            prefetch=[
-                Prefetch(
-                    query=embedding,
-                    using="dense",
-                    limit=top_k * 2,
-                ),
+        # Build prefetch legs — only include sparse leg when tokens exist
+        prefetch_legs = [
+            Prefetch(query=embedding, using="dense", limit=top_k * 2),
+        ]
+        if indices:
+            prefetch_legs.append(
                 Prefetch(
                     query=SparseVector(indices=indices, values=values),
                     using="bm25",
                     limit=top_k * 2,
-                ),
-            ],
+                )
+            )
+
+        # Use query_points with prefetch for hybrid RRF fusion
+        hits = await client.query_points(
+            collection_name="eu_ai_act_chunks",
+            prefetch=prefetch_legs,
             query=FusionQuery(fusion=Fusion.RRF),
             limit=top_k,
             with_payload=True,
