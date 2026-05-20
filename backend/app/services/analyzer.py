@@ -1,5 +1,8 @@
 """System Analyzer Agent — extracts AI system features from architecture documents."""
 
+import json
+import re
+
 from app.services import get_default_model, get_llm_client
 from app.services.orchestrator import SystemFeature
 
@@ -42,8 +45,6 @@ async def run_analyzer(document_text: str) -> list[SystemFeature]:
     )
 
     # Parse JSON response (handle markdown code fences if present)
-    import json, re
-
     content = response.choices[0].message.content or "[]"
     # Strip ```json ... ``` fences if present
     match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)

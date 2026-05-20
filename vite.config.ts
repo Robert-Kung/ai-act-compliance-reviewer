@@ -20,7 +20,8 @@ export default defineConfig(({mode}) => {
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: null,      // Proxy API and WebSocket requests to the Python FastAPI backend
+      watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
+      // Proxy API and WebSocket requests to the Python FastAPI backend
       proxy: {
         '/api/v1': {
           target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000',

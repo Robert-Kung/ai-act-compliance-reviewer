@@ -19,8 +19,6 @@ async def run_retriever(system_features: list[SystemFeature]) -> list[LegalChunk
     Returns:
         List of relevant legal chunks with metadata.
     """
-    # TODO: Implement actual hybrid retrieval
-    # For now, return empty — will be implemented after knowledge ingestion (Phase 2)
     from app.rag.hybrid_retriever import hybrid_search
 
     queries = _generate_queries(system_features)
