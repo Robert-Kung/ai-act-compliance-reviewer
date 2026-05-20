@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 import structlog
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse
 from app.services.job_store import job_store
@@ -74,15 +74,23 @@ async def analyze_document(file: UploadFile = File(...)):
     """
     job_id = f"job_{int(datetime.utcnow().timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
 
-    # Read and extract text
+    # Read and validate
     content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 10 MB limit.")
+    allowed_exts = {"pdf", "txt", "md", "docx"}
+    ext = (file.filename or "").lower().rsplit(".", 1)[-1]
+    if ext not in allowed_exts:
+        raise HTTPException(status_code=415, detail=f"Unsupported file type '.{ext}'. Allowed: {allowed_exts}")
+
     document_text = await _extract_text(content, file.filename or "unknown.txt")
 
     # Create job in store
     await job_store.create_job(job_id, file.filename or "unknown")
 
-    # Start background processing
-    asyncio.create_task(_run_job_background(job_id, document_text, file.filename or "unknown"))
+    # Start background processing — keep a reference so GC doesn't collect the task
+    task = asyncio.create_task(_run_job_background(job_id, document_text, file.filename or "unknown"))
+    task.add_done_callback(lambda t: t.exception() and logger.error("job_task_cancelled", job_id=job_id))
 
     return DocumentUploadResponse(
         job_id=job_id,

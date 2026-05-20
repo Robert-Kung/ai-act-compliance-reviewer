@@ -5,6 +5,7 @@ Collection: eu_ai_act_chunks
   - Sparse vector: BM25 for keyword matching (legal term precision)
 """
 
+import hashlib
 import re
 from app.config import get_settings
 
@@ -48,8 +49,12 @@ async def ensure_collection(vector_size: int = 1024) -> None:
         current_size = info.config.params.vectors["dense"].size
         if current_size == vector_size:
             return  # already correct
-        # Dimension mismatch — drop and recreate
-        await client.delete_collection("eu_ai_act_chunks")
+        # Dimension mismatch — refuse to silently destroy existing data
+        raise RuntimeError(
+            f"Collection 'eu_ai_act_chunks' has dimension {current_size} but "
+            f"the current embedding model produces {vector_size}-dim vectors. "
+            "Delete the collection manually (or run with --force-recreate) before re-ingesting."
+        )
 
     await client.create_collection(
         collection_name="eu_ai_act_chunks",
@@ -97,11 +102,12 @@ def build_sparse_vector(text: str) -> tuple[list[int], list[float]]:
     tf = _tokenize(text)
     if not tf:
         return [], []
-    # Use hash-based indices (consistent mapping, no vocabulary file needed)
+    # Deterministic hash — Python's hash() is randomized per-process (PYTHONHASHSEED),
+    # so indices built at ingestion time would never match those built at query time.
     indices = []
     values = []
     for token, count in tf.items():
-        idx = abs(hash(token)) % (2**31)
+        idx = int(hashlib.md5(token.encode()).hexdigest()[:8], 16) % (2**31)
         indices.append(idx)
         values.append(count)
     return indices, values

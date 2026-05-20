@@ -88,8 +88,12 @@ async def retrieve_legal(state: ComplianceState) -> dict:
     from app.services.retriever import run_retriever
 
     results = await run_retriever(state["system_features"])
+    # Accumulate across retries: merge with previous results to avoid losing context on re-retrieval
+    existing = state.get("retrieval_results", [])
+    existing_ids = {r["node_id"] for r in existing}
+    combined = existing + [r for r in results if r["node_id"] not in existing_ids]
     return {
-        "retrieval_results": results,
+        "retrieval_results": combined,
         "current_step": "retriever_done",
         "retriever_retries": state.get("retriever_retries", 0) + 1,
         "messages": [
@@ -166,7 +170,7 @@ def route_after_retriever(state: ComplianceState) -> str:
 def route_after_auditor(state: ComplianceState) -> str:
     """If auditor flags 'needs_more_context' and retries remain, route back to retriever."""
     gaps = state.get("compliance_gaps", [])
-    needs_more = any(g.id == "needs_more_context" for g in gaps if hasattr(g, "id"))
+    needs_more = any(g.id == "needs_more_context" for g in gaps)
     if needs_more and state.get("retriever_retries", 0) < 2:
         return "retrieve"
     return "synthesize"
@@ -273,9 +277,8 @@ async def run_compliance_job(
         if report:
             return report
 
-    # Fallback: create a minimal report
-    return GapReport(
-        job_id=job_id,
-        summary={"high_risk": 0, "medium_risk": 0, "low_risk": 0, "total_gaps": 0},
-        gaps=[],
+    # Pipeline completed without reaching synthesize — treat as failure
+    raise RuntimeError(
+        f"Pipeline for job '{job_id}' did not produce a report. "
+        f"Last state keys: {list(final_state.keys()) if final_state else 'none'}"
     )
