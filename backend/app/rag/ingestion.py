@@ -406,7 +406,10 @@ class EUAIActIngestionPipeline:
         from qdrant_client.models import PointStruct, SparseVector
         import uuid
 
-        await ensure_collection()
+        # Auto-detect embedding dimension from model
+        _sample = await embed_text("test")
+        _dim = len(_sample)
+        await ensure_collection(vector_size=_dim)
         client = await get_qdrant_client()
         stored = 0
 

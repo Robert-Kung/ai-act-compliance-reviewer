@@ -30,7 +30,8 @@ async def get_qdrant_client():
 
 
 async def ensure_collection(vector_size: int = 1024) -> None:
-    """Create the eu_ai_act_chunks collection with dense + sparse vectors if not exists."""
+    """Create the eu_ai_act_chunks collection with dense + sparse vectors if not exists.
+    If the collection exists with a different vector size, it is recreated."""
     from qdrant_client.models import (
         Distance,
         VectorParams,
@@ -42,16 +43,23 @@ async def ensure_collection(vector_size: int = 1024) -> None:
     collections = await client.get_collections()
     existing = [c.name for c in collections.collections]
 
-    if "eu_ai_act_chunks" not in existing:
-        await client.create_collection(
-            collection_name="eu_ai_act_chunks",
-            vectors_config={
-                "dense": VectorParams(size=vector_size, distance=Distance.COSINE)
-            },
-            sparse_vectors_config={
-                "bm25": SparseVectorParams(index=SparseIndexParams())
-            },
-        )
+    if "eu_ai_act_chunks" in existing:
+        info = await client.get_collection("eu_ai_act_chunks")
+        current_size = info.config.params.vectors["dense"].size
+        if current_size == vector_size:
+            return  # already correct
+        # Dimension mismatch — drop and recreate
+        await client.delete_collection("eu_ai_act_chunks")
+
+    await client.create_collection(
+        collection_name="eu_ai_act_chunks",
+        vectors_config={
+            "dense": VectorParams(size=vector_size, distance=Distance.COSINE)
+        },
+        sparse_vectors_config={
+            "bm25": SparseVectorParams(index=SparseIndexParams())
+        },
+    )
 
 
 async def embed_text(text: str) -> list[float]:

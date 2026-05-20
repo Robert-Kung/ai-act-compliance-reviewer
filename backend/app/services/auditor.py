@@ -61,16 +61,18 @@ async def run_auditor(
 ## Relevant EU AI Act Legal Text:
 {legal_text}
 
-Perform a gap analysis. Identify all compliance gaps between the system and the legal requirements.""",
+Perform a gap analysis. Return ONLY a JSON object with a \"gaps\" array (no markdown, no explanation).""",
             },
         ],
-        response_format={"type": "json_object"},
         temperature=0.2,
     )
 
-    import json
+    import json, re
 
     content = response.choices[0].message.content or "{}"
+    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
+    if match:
+        content = match.group(1).strip()
     try:
         parsed = json.loads(content)
         gaps_raw = parsed.get("gaps", [])

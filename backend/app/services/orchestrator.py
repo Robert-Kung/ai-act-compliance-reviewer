@@ -8,10 +8,10 @@ Includes job execution with real-time message broadcasting via callback.
 """
 
 import asyncio
+import operator
 from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
 
 from langgraph.graph import END, StateGraph
-from langgraph.graph.message import add_messages
 
 from app.models.agent import AgentMessage, AgentName, AgentStatus
 from app.models.report import ComplianceGap, GapReport
@@ -51,7 +51,7 @@ class ComplianceState(TypedDict):
     final_report: GapReport | None
 
     # Execution tracking
-    messages: Annotated[list[AgentMessage], add_messages]
+    messages: Annotated[list[AgentMessage], operator.add]
     current_step: str
     iteration_count: int
     retriever_retries: int  # max 2 retries if auditor needs more context

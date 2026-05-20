@@ -7,9 +7,10 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
     ports:
-      - "3000:3000"
+      - "3079:3000"
     environment:
-      - VITE_API_BASE_URL=http://localhost:8000
+      - VITE_API_BASE_URL=http://localhost:8079
+      - VITE_PROXY_TARGET=http://backend:8000
     depends_on:
       - backend
     volumes:
@@ -22,7 +23,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "8079:8000"
     env_file:
       - .env
     depends_on:

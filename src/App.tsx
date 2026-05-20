@@ -32,14 +32,26 @@ export default function App() {
   };
 
   const handleProcessingComplete = () => {
-    // Fetch the report
     if (jobId) {
-      fetch(`/api/v1/reports/${jobId}`)
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data) setReport(data);
-        })
-        .catch(() => {});
+      // Poll for report — retries until gaps appear (backend may still be processing when simulation ends)
+      let attempts = 0;
+      const maxAttempts = 20;
+      const poll = () => {
+        fetch(`/api/v1/reports/${jobId}`)
+          .then(res => res.ok ? res.json() : null)
+          .then(data => {
+            if (data && Array.isArray(data.gaps)) {
+              setReport(data);
+            } else if (attempts < maxAttempts) {
+              attempts++;
+              setTimeout(poll, 3000);
+            }
+          })
+          .catch(() => {
+            if (attempts < maxAttempts) { attempts++; setTimeout(poll, 3000); }
+          });
+      };
+      poll();
     }
     setAppState('results');
   };

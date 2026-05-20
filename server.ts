@@ -2,10 +2,23 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import multer from "multer";
+import { createProxyMiddleware } from "http-proxy-middleware";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
+
+  const BACKEND_URL = process.env.VITE_PROXY_TARGET || "http://localhost:8000";
+
+  // Proxy /api/v1 and /ws/v1 to FastAPI backend (mount at root so path is not stripped)
+  app.use(
+    createProxyMiddleware({
+      pathFilter: ["/api/v1", "/ws/v1"],
+      target: BACKEND_URL,
+      changeOrigin: true,
+      ws: true,
+    })
+  );
 
   // Use JSON parsing for body payloads
   app.use(express.json());

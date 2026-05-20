@@ -49,6 +49,7 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
     const wsUrl = `${protocol}//${window.location.host}/ws/v1/agents/status/${jobId}`;
     
     let ws: WebSocket;
+    let intentionalClose = false; // Prevent React StrictMode double-effect false-positive
     try {
       ws = new WebSocket(wsUrl);
       wsRef.current = ws;
@@ -97,18 +98,18 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
     };
 
     ws.onerror = () => {
-      // Fall back to simulation on error
-      setUseWebSocket(false);
+      if (!intentionalClose) setUseWebSocket(false);
     };
 
     ws.onclose = () => {
-      // If not completed, might have disconnected — fall back
-      if (!completedRef.current && currentStep < AGENTS.length) {
+      // Only fall back if this wasn't an intentional cleanup close (React StrictMode)
+      if (!intentionalClose && !completedRef.current && currentStep < AGENTS.length) {
         setUseWebSocket(false);
       }
     };
 
     return () => {
+      intentionalClose = true;
       ws.close();
     };
   }, [jobId, useWebSocket, getStepIndex, onComplete]);

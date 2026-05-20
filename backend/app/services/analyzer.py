@@ -35,17 +35,20 @@ async def run_analyzer(document_text: str) -> list[SystemFeature]:
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": f"Analyze the following system architecture document and extract all AI-related features:\n\n{document_text[:15000]}",
+                "content": f"Analyze the following system architecture document and extract all AI-related features. Return ONLY a JSON array (no markdown, no explanation):\n\n{document_text[:15000]}",
             },
         ],
-        response_format={"type": "json_object"},
         temperature=0.1,
     )
 
-    # Parse JSON response
-    import json
+    # Parse JSON response (handle markdown code fences if present)
+    import json, re
 
     content = response.choices[0].message.content or "[]"
+    # Strip ```json ... ``` fences if present
+    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
+    if match:
+        content = match.group(1).strip()
     try:
         parsed = json.loads(content)
         features = parsed if isinstance(parsed, list) else parsed.get("features", [])

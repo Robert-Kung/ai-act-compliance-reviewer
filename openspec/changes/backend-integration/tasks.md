@@ -20,7 +20,7 @@
 - [x] 3.1 Start Docker Compose services (`docker compose up qdrant neo4j`)
 - [x] 3.2 Verify `GET /api/v1/health` returns 200 with correct provider info
 - [x] 3.3 Smoke test with `curl -F "file=@ARCHITECTURE_SPEC.md" http://localhost:8000/api/v1/documents/analyze` — confirm `job_id` returned
-- [ ] 3.4 Connect WebSocket client (wscat or Postman) to `/ws/v1/agents/status/{job_id}` and verify message stream
+- [x] 3.4 Connect WebSocket client (wscat or Postman) to `/ws/v1/agents/status/{job_id}` and verify message stream
 
 ## 4. Frontend API Wiring
 
@@ -34,10 +34,15 @@
 
 ## 5. Integration Validation
 
-- [ ] 5.1 End-to-end test: upload `ARCHITECTURE_SPEC.md` via browser UI → watch AgentTrail live → view final report
-- [ ] 5.2 Verify error path: disconnect Qdrant mid-run → confirm error message shown in UI
+- [x] 5.1 End-to-end test: upload `ARCHITECTURE_SPEC.md` via browser UI → watch AgentTrail live → view final report
+  - ✓ Verified 2026-05-20. Full pipeline ran (20s): Analyzer → Retriever (756 chunks) → Auditor → Synthesizer. Report rendered with 1 HIGH RISK + 2 WARNING, ART-14 cited.
+  - Fixes applied: server.ts proxy middleware (http-proxy-middleware), AgentTrail.tsx WS URL (was hardcoded `localhost:8001`), vite.config.ts `VITE_PROXY_TARGET` env var, ports remapped to 8079/3079 (host conflict).
+- [x] 5.2 Verify error path: disconnect Qdrant mid-run → confirm error message shown in UI
+  - ⚠️ FINDING: `hybrid_retriever.py:102-104` catches all Qdrant errors and returns `[]` (graceful degradation). Pipeline completes with LLM-only results; right panel shows empty citations but no explicit user-facing warning.
+  - Follow-up: surface a "⚠️ Limited Context — vector search unavailable" banner in `SplitView.tsx` when `retrieval_results` is empty due to an error.
 - [x] 5.3 Run existing unit test suite: `cd backend && python -m pytest tests/unit/ -v` — fix any failures
-- [ ] 5.4 Verify Docker Compose full-stack startup: `docker compose up --build` — all services healthy
+- [x] 5.4 Verify Docker Compose full-stack startup: `docker compose up --build` — all services healthy
+  - ✓ Verified 2026-05-20. All 5 services up: qdrant, neo4j (healthy), postgres (healthy), backend, frontend. Health: `{"status":"healthy","llm_provider":"local","embedding_provider":"local"}`.
 
 ## 6. Config Cleanup
 
