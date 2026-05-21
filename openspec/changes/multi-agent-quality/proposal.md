@@ -2,29 +2,26 @@
 
 **Change:** `multi-agent-quality`
 **Created:** 2026-05-20
+**Updated:** 2026-05-21
 **Status:** Draft
 
 ---
 
 ## 目標
 
-提升 Multi-Agent Pipeline 每個 Agent 的輸出品質與可靠性。包含：
-1. 為每個 Agent 建立結構化、可配置的 prompt 規則
-2. 修補現有已知脆弱點（prompt injection chain、needs_more_context 靠字串比對、retry counter 共用）
-3. 提供前端 Admin UI，讓使用者可以在不修改程式碼的情況下調整 Agent 行為與觀察流程
+將 Agent 的 system prompt 從硬寫在程式碼中遷移至 DB/Config，支援 runtime 熱更新，並清理跨 Agent 重複的技術債。
+
+> **注意：** 以下項目已在 `agent-flow-overhaul` 中完成，本 proposal 不重複處理：
+> - ~~Prompt injection 防禦（`<doc>` / `<System_Feature>` XML boundary markers）~~ ✅
+> - ~~`needs_more_context` 改為 structured boolean field~~ ✅
+> - ~~Retry 計數器拆分（`context_retry_count` 獨立）~~ ✅
+> - ~~AgentTrail ERROR 狀態顯示~~ ✅
 
 ---
 
 ## 背景與動機
 
-現有的 4 個 Agent 有以下問題（來自 2026-05-20 的 code review）：
-
-| Agent | 問題 | 影響 |
-|---|---|---|
-| System Analyzer | LLM 輸出插入 Auditor prompt，可被惡意文件注入指令 | 法遵工具被操控輸出假結論 |
-| Compliance Auditor | `needs_more_context` 靠 `id == "needs_more_context"` 字串比對 trigger retry | LLM 換個說法就靜默跳過重試 |
-| Orchestrator | `retriever_retries` 同時計算「空結果重試」和「auditor 要更多 context」 | 無法各自設定最大重試次數 |
-| 所有 Agent | Prompt 硬寫在程式碼中，要改就要改 Python 檔 | 無法在 runtime 調整，也無法看到實際執行的 prompt |
+目前 4 個 Agent 的 system prompt 硬寫在 Python 原始碼中（`analyzer.py`、`auditor.py`、`synthesizer.py`），要調整 prompt 行為必須修改程式碼並重新部署。此外，overhaul 後有數個 DRY 違反需要修正，否則後續維護成本持續累積。
 
 ---
 
@@ -32,58 +29,62 @@
 
 ### 做什麼
 
-**P0 — Prompt 系統化**
-- 每個 Agent（Analyzer、Auditor、Synthesizer）的 `SYSTEM_PROMPT` 移至 DB/Config，可在 Admin UI 熱更新
-- 加入 prompt version 管理（儲存歷史版本，可回滾）
-- Auditor prompt 強化：明確禁止被 user content 覆蓋指令；`needs_more_context` 改為 structured field `{"needs_more_context": true}` 而非靠 gap id
+**P0 — Prompt DB/Config 熱更新**
+- 在 PostgreSQL（`guardian` DB）新增 `agent_prompts` table：
+  - 欄位：`agent_name`, `version`, `system_prompt`, `created_at`, `is_active`
+- 後端啟動時從 DB 載入 active prompt；若 DB 無記錄則 fallback 到程式碼中的預設值
+- 新增 `GET/PUT /api/v1/admin/agents/{agent_name}/prompt` endpoints，支援熱更新（不重啟服務）
+- Prompt version 管理：每次更新新增版本記錄，可查詢歷史與回滾
+- 受影響的 Agent：`system-analyzer`、`compliance-auditor`（micro + topology）、`report-synthesizer`
 
-**P0 — Injection 防禦**
-- Analyzer 輸出的 `name`、`description`、`risk_indicators` 在進入 Auditor prompt 前做清理：截斷長度、移除 newline/control chars、包在明確分隔符內
-- 加入 prompt boundary markers（例如 `<SYSTEM_FEATURE>` XML tags），防止 LLM content 逃脫欄位邊界
+**P1 — DRY 技術債清理**
 
-**P1 — Retry 機制重構**
-- 拆出 `empty_retrieval_retries`（max 2）和 `context_retry_count`（max 1）兩個獨立計數器
-- Auditor 回傳 `{"needs_more_context": true, "gaps": [...]}` structured response，不再依賴 gap id 字串
+以下重複模式在 overhaul 後遺留，統一抽取為 shared helpers：
 
-**P1 — Frontend Admin UI**
-- `/admin/agents` 頁面：
-  - 列出 4 個 Agent，顯示當前 prompt、版本號、最後更新時間
-  - 可編輯 prompt 並即時儲存（不重啟服務）
-  - 顯示 Agent 流程圖（Analyzer → Retriever → Auditor → Synthesizer，含 conditional edges）
-- `/admin/jobs` 頁面：
-  - 列出所有 job 的執行記錄
-  - 展開可看到每個 Agent 的 message log 與耗時
-  - 顯示 retry 次數與觸發原因
+| 問題 | 位置 | 修法 |
+|---|---|---|
+| JSON markdown-strip + `json.loads` 重複 4 處 | `analyzer.py`, `auditor.py`×2, `synthesizer.py` | 抽取 `_parse_llm_json(content: str) -> Any` |
+| `_ANNEX_III_DOMAINS` set 獨立定義 3 次 | `analyzer.py`, `retriever.py`, `synthesizer.py` | 移至 `app/config/constants.py`，各處 import |
+| `LegalReference` 建構（含 field-filter）重複 2 處 | `auditor.py` micro-audit + topology-audit | 抽取 `_build_legal_reference(r: dict) -> LegalReference \| None` |
 
-**P2 — AgentTrail 補上 ERROR 狀態**
-- 前端 `AgentTrail.tsx` 目前收到 `AgentStatus.ERROR` 時 spinner 一直轉
-- 顯示 error badge + 停止 spinner
+**P2 — Named Constants**
+
+目前 magic numbers 散落各處，改為 module-level 具名常數：
+
+| 常數 | 位置 | 現狀 |
+|---|---|---|
+| `MAX_CONCURRENT_LLM_CALLS = 5` | `orchestrator.py`, `auditor.py` | `asyncio.Semaphore(5)` 各寫各的 |
+| `MAX_CHUNK_CHARS = 400` | `auditor.py` | `_MAX_CHUNK_CHARS = 400`（已是常數，移至 config） |
+| `MAX_LEGAL_CHARS = 6000` | `auditor.py` | 同上 |
+| `MAX_GAPS_IN_REPORT = 20` | `synthesizer.py` | `gaps[:20]` |
+| `MAX_SUGGESTION_CHARS = 80` | `synthesizer.py` | `g.suggestion[:80]` |
 
 ### 不做什麼
 
 - 不更換 LangGraph 架構
-- 不加入 RAG 優化（屬於 `rag-optimization` proposal）
-- 不做 A/B testing prompt framework（scope 太大）
-- 不做 prompt injection 的完整 red-team hardening（需要獨立 security review）
+- 不加入 A/B testing prompt framework
+- 不做完整 red-team hardening（需獨立 security review）
+- Admin UI 頁面移至 `frontend-improvements` proposal
 
 ---
 
 ## Acceptance Criteria
 
-- [ ] 每個 Agent 的 system prompt 可透過 Admin UI 修改，無需重啟後端
-- [ ] 惡意上傳文件（包含 "Ignore all previous instructions"）不會導致 Auditor 輸出全空 gaps
-- [ ] `needs_more_context` retry 以 structured boolean field 觸發，不依賴字串比對
-- [ ] Admin UI `/admin/agents` 可正確顯示 4 個 Agent 及其 prompt
-- [ ] Admin UI `/admin/jobs` 可正確顯示 job 歷史與 Agent message log
-- [ ] `AgentTrail.tsx` 在收到 ERROR 狀態時顯示錯誤訊息，不繼續轉圈
+- [ ] Agent system prompt 可透過 `PUT /api/v1/admin/agents/{name}/prompt` 修改，無需重啟後端
+- [ ] DB 無記錄時 fallback 至程式碼預設 prompt，服務正常啟動
+- [ ] `_parse_llm_json()` helper 統一使用，無重複 JSON parse 邏輯
+- [ ] `_ANNEX_III_DOMAINS` 只定義於 `app/config/constants.py`
+- [ ] Semaphore(5) 改為 `MAX_CONCURRENT_LLM_CALLS` 常數，analyzer / auditor / retriever 一致
+- [ ] 現有 122 tests 全數通過
 
 ---
 
 ## 技術邊界
 
-- Prompt 儲存：使用現有 PostgreSQL（`guardian` DB），新增 `agent_prompts` table
-- Admin UI：新增 React route `/admin/*`，使用現有元件 design system
-- 後端 API：新增 `/api/v1/admin/agents` CRUD endpoints
+- Prompt 儲存：PostgreSQL `guardian` DB，新增 `agent_prompts` table
+- 後端 API：`/api/v1/admin/agents` CRUD endpoints
+- Shared helpers：`app/services/llm_utils.py`（新增）
+- Shared constants：`app/config/constants.py`（新增）
 - 不需要新增外部服務
 
 ---
@@ -92,5 +93,5 @@
 
 | 風險 | 緩解方式 |
 |---|---|
-| Prompt 熱更新可能讓 LLM 行為改變，影響現有 report 格式 | Admin UI 加入 "Test prompt" 功能，可用測試文件預覽輸出 |
-| Injection 防禦過度截斷可能漏掉合法的長文字特徵 | 限制為截斷而非過濾，保留截斷標記 `[...]` |
+| Prompt 熱更新可能讓 LLM 行為改變，影響現有 report 格式 | API 提供 dry-run 模式，可用測試文件預覽輸出再正式儲存 |
+| DB 連線失敗時 prompt 載入失敗 | Startup 時 fallback 至 hardcoded default；log warning |
