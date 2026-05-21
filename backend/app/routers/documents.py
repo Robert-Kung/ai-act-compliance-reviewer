@@ -85,6 +85,13 @@ async def analyze_document(file: UploadFile = File(...)):
 
     document_text = await _extract_text(content, file.filename or "unknown.txt")
 
+    # Pre-flight: reject scanned/empty documents before any pipeline work
+    if len(document_text.strip()) < 200:
+        raise HTTPException(
+            status_code=422,
+            detail="No readable text found. Scanned PDFs require OCR preprocessing.",
+        )
+
     # Create job in store
     await job_store.create_job(job_id, file.filename or "unknown")
 
