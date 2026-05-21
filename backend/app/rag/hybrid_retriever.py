@@ -16,14 +16,22 @@ from app.services.orchestrator import LegalChunk
 logger = logging.getLogger(__name__)
 
 
-async def hybrid_search(query: str, top_k: int = 5) -> list[LegalChunk]:
+async def hybrid_search(
+    query: str,
+    top_k: int = 20,
+    min_score: float = 0.005,
+) -> list[LegalChunk]:
     """
     Hybrid vector + sparse + graph search.
+
+    Uses top_k=20 with min_score=0.005 floor filter (RRF score range compatible).
+    Qdrant RRF fused scores are rank-based: 1/(k+rank) with k=60; max ≈ 0.016 for 756 chunks.
+    score_threshold=0.40 would return zero results — use min_score instead.
 
     Returns LegalChunk-compatible dicts (used by the Legal Retriever agent).
     Falls back to empty list if vector / graph stores are not yet populated.
     """
-    vector_results = await _hybrid_vector_search(query, top_k=top_k)
+    vector_results = await _hybrid_vector_search(query, top_k=top_k, min_score=min_score)
     if not vector_results:
         return []
 
@@ -55,8 +63,14 @@ async def hybrid_search(query: str, top_k: int = 5) -> list[LegalChunk]:
     return expanded
 
 
-async def _hybrid_vector_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
-    """Qdrant hybrid: dense + sparse BM25 with RRF fusion."""
+async def _hybrid_vector_search(
+    query: str, top_k: int = 20, min_score: float = 0.005
+) -> list[dict[str, Any]]:
+    """Qdrant hybrid: dense + sparse BM25 with RRF fusion.
+
+    Uses min_score floor filter instead of score_threshold — RRF scores are rank-based
+    (1/(k+rank), k=60) so the max possible score for 756 chunks is ~0.016.
+    """
     try:
         from qdrant_client.models import (
             FusionQuery,
@@ -100,6 +114,7 @@ async def _hybrid_vector_search(query: str, top_k: int = 5) -> list[dict[str, An
                 "related_nodes": h.payload.get("related_nodes", []),
             }
             for h in hits.points
+            if h.score >= min_score
         ]
     except Exception as exc:  # noqa: BLE001
         logger.warning("Hybrid vector search unavailable: %s", exc)
