@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Bot, Search, Scale, FileSignature, CheckCircle2, Loader2 } from 'lucide-react';
+import { Bot, Search, Scale, FileSignature, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface AgentDef {
@@ -21,6 +21,8 @@ interface AgentMessage {
   agent: string;
   status: string;
   message: string;
+  duration_ms?: number;
+  detail?: string;
   type?: string;
 }
 
@@ -32,6 +34,8 @@ interface Props {
 export default function AgentTrail({ jobId, onComplete }: Props) {
   const [currentStep, setCurrentStep] = useState(0);
   const [messages, setMessages] = useState<Record<string, string[]>>({});
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [useWebSocket, setUseWebSocket] = useState(!!jobId);
   const wsRef = useRef<WebSocket | null>(null);
   const completedRef = useRef(false);
@@ -47,7 +51,7 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/ws/v1/agents/status/${jobId}`;
-    
+
     let ws: WebSocket;
     let intentionalClose = false; // Prevent React StrictMode double-effect false-positive
     try {
@@ -62,8 +66,21 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
     ws.onmessage = (event) => {
       try {
         const data: AgentMessage = JSON.parse(event.data);
-        
+
         if (data.type === 'ping') return; // Ignore keepalive
+
+        // ERROR status — stop spinner, record error detail, do NOT complete
+        if (data.status === 'ERROR') {
+          const stepIdx = getStepIndex(data.agent);
+          if (stepIdx >= 0) {
+            setErrors((prev: Record<string, string>) => ({ ...prev, [data.agent]: data.detail || data.message }));
+            setMessages(prev => ({
+              ...prev,
+              [data.agent]: [...(prev[data.agent] || []), data.message],
+            }));
+          }
+          return;
+        }
 
         // If pipeline is done
         if (data.status === 'DONE' && data.agent === 'Router') {
@@ -82,6 +99,10 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
           // Update current step
           if (data.status === 'DONE') {
             setCurrentStep(prev => Math.max(prev, stepIdx + 1));
+            // Record duration when agent completes
+            if (data.duration_ms != null) {
+              setDurations(prev => ({ ...prev, [data.agent]: data.duration_ms! }));
+            }
           } else if (data.status === 'WORKING') {
             setCurrentStep(stepIdx);
           }
@@ -119,7 +140,7 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
     if (useWebSocket) return;
 
     let timeout: NodeJS.Timeout;
-    
+
     const runProcess = () => {
       if (currentStep < AGENTS.length) {
         timeout = setTimeout(() => {
@@ -160,23 +181,27 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
         <h2 className="text-[28px] font-serif text-ink mb-2">Multi-Agent Workflow Initialized</h2>
         <p className="text-muted">The committee is currently evaluating your system architecture against the EU AI Act.</p>
       </div>
-      
+
       <div className="space-y-6 relative before:absolute before:inset-0 before:ml-[1.4rem] before:h-full before:w-[2px] before:bg-line">
         {AGENTS.map((agent, index) => {
           const isActive = index === currentStep;
           const isPast = index < currentStep;
+          const isError = !!errors[agent.wsName];
           const Icon = agent.icon;
           const logLines = getAgentLog(agent, index);
+          const durationMs = durations[agent.wsName];
 
           return (
-            <motion.div 
+            <motion.div
               key={agent.id}
               initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: isActive || isPast ? 1 : 0.4, y: 0 }}
+              animate={{ opacity: isActive || isPast || isError ? 1 : 0.4, y: 0 }}
               className={`relative flex items-start gap-4 transition-opacity duration-300`}
             >
               <div className="flex items-center justify-center w-12 h-12 rounded-full border-[4px] border-bg bg-card shadow-sm shrink-0 z-10">
-                {isPast ? (
+                {isError ? (
+                  <XCircle className="w-6 h-6 text-red-500" />
+                ) : isPast ? (
                   <CheckCircle2 className="w-6 h-6 text-accent" />
                 ) : isActive ? (
                    <Loader2 className={`w-6 h-6 animate-spin text-[#d4a017]`} />
@@ -184,24 +209,42 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
                   <Icon className={`w-5 h-5 text-muted`} />
                 )}
               </div>
-              
+
               <div className="flex-1 pt-1.5 pb-6">
                 <div className="flex items-center gap-2 mb-1">
-                   <h3 className={`font-semibold text-[14px] ${isPast || isActive ? 'text-ink' : 'text-muted'}`}>{agent.name}</h3>
+                  <h3 className={`font-semibold text-[14px] ${isError ? 'text-red-500' : isPast || isActive ? 'text-ink' : 'text-muted'}`}>
+                    {agent.name}
+                  </h3>
+                  {durationMs != null && (
+                    <span className="text-[11px] text-muted">({(durationMs / 1000).toFixed(1)}s)</span>
+                  )}
+                  {isError && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-600">ERROR</span>
+                  )}
                 </div>
                 <p className="text-[12px] text-muted mb-2">{agent.role}</p>
-                
+
                 <AnimatePresence>
-                    {isActive && (
-                        <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
-                            <span className={`font-semibold mb-1 ${index % 2 === 0 ? 'text-accent' : 'text-[#d4a017]'}`}>
-                              {index === 0 ? 'Analyzing...' : index === 1 ? 'Retrieving...' : index === 2 ? 'Auditing...' : 'Synthesizing...'}
-                            </span>
-                            {logLines.map((line, i) => (
-                              <span key={i}>&gt; {line}</span>
-                            ))}
-                        </motion.div>
-                    )}
+                  {isError && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      className="p-4 bg-red-50 border border-red-200 rounded-[12px] text-[11px] font-mono text-red-600 flex flex-col gap-1.5"
+                    >
+                      <span className="font-semibold mb-1">Pipeline error</span>
+                      <span>&gt; {errors[agent.wsName]}</span>
+                    </motion.div>
+                  )}
+                  {!isError && isActive && (
+                    <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
+                      <span className={`font-semibold mb-1 ${index % 2 === 0 ? 'text-accent' : 'text-[#d4a017]'}`}>
+                        {index === 0 ? 'Analyzing...' : index === 1 ? 'Retrieving...' : index === 2 ? 'Auditing...' : 'Synthesizing...'}
+                      </span>
+                      {logLines.map((line, i) => (
+                        <span key={i}>&gt; {line}</span>
+                      ))}
+                    </motion.div>
+                  )}
                 </AnimatePresence>
               </div>
             </motion.div>
