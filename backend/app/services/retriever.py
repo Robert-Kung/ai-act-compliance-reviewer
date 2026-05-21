@@ -10,13 +10,15 @@ Pipeline per feature:
 7. Hard-fail for Annex III features with 0 chunks after retries
 """
 
+import asyncio
 import json
-import logging
 from pathlib import Path
+
+import structlog
 
 from app.services.orchestrator import LegalChunk, SystemFeature
 
-logger = logging.getLogger(__name__)
+_log = structlog.get_logger()
 
 _ONTOLOGY_PATH = Path(__file__).parent.parent / "config" / "legal_ontology.json"
 _REQUIRED_ARTICLES_PATH = Path(__file__).parent.parent / "config" / "required_articles.json"
@@ -98,12 +100,24 @@ async def run_retriever(
     Returns dict[feature_name, list[LegalChunk]] — per-feature attribution.
     Hard-fails (raises RetrievalHardFailError) for Annex III features that get 0 chunks.
     """
-    results: dict[str, list[LegalChunk]] = {}
+    semaphore = asyncio.Semaphore(5)
 
-    for feature in system_features:
-        feature_name = feature["name"]
-        chunks = await _retrieve_for_feature(feature)
-        results[feature_name] = chunks
+    async def _retrieve_guarded(feature: SystemFeature) -> tuple[str, list[LegalChunk]]:
+        async with semaphore:
+            return feature["name"], await _retrieve_for_feature(feature)
+
+    retrieved = await asyncio.gather(
+        *[_retrieve_guarded(f) for f in system_features],
+        return_exceptions=True,
+    )
+
+    results: dict[str, list[LegalChunk]] = {}
+    for item in retrieved:
+        if isinstance(item, RetrievalHardFailError):
+            raise item  # Re-raise hard failures immediately
+        if not isinstance(item, Exception):
+            name, chunks = item
+            results[name] = chunks
 
     return results
 
@@ -121,7 +135,6 @@ async def _retrieve_for_feature(
     queries = _generate_queries(feature)
 
     # Initial retrieval — parallel queries
-    import asyncio
     raw_results = await asyncio.gather(
         *[hybrid_search(q, top_k=20, min_score=0.005) for q in queries],
         return_exceptions=True,
@@ -136,7 +149,7 @@ async def _retrieve_for_feature(
                 f"Qdrant unavailable for high-risk feature '{feature['name']}' "
                 f"(domain: {feature['risk_domain']}). Cannot audit without legal text."
             )
-        logger.warning("qdrant_unavailable_soft", feature=feature["name"])
+        _log.warning("qdrant_unavailable_soft", feature=feature["name"])
         return []
 
     # Merge results, deduplicate by node_id
@@ -162,7 +175,7 @@ async def _retrieve_for_feature(
                     f"after {max_retries} retrieval attempts."
                 )
             # Soft warn for general_purpose
-            logger.warning(
+            _log.warning(
                 "missing_required_articles_soft",
                 feature=feature["name"],
                 missing=list(missing),
@@ -188,7 +201,7 @@ async def _retrieve_for_feature(
 
     # Soft warn for general_purpose zero results
     if not chunks and not is_high_risk:
-        logger.warning(
+        _log.warning(
             "zero_chunks_general_purpose",
             feature=feature["name"],
             domain=feature["risk_domain"],

@@ -19,7 +19,7 @@ class ComplianceGap(BaseModel):
     """A single compliance gap identified during analysis."""
 
     id: str
-    severity: str = Field(..., description="high | medium | low")
+    severity: Literal["high", "medium", "low"] = Field(..., description="Severity level")
     title: str
     description: str
     suggestion: str

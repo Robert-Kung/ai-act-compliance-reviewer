@@ -8,6 +8,7 @@ Includes job execution with real-time message broadcasting via callback.
 """
 
 import asyncio
+import hashlib
 import operator
 import time
 from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
@@ -89,7 +90,6 @@ async def analyze_system(state: ComplianceState) -> dict:
     if not chunks:
         # Fallback to treating entire text as single chunk
         from app.services.chunker import DocumentChunk
-        import hashlib
         chunks = [DocumentChunk(
             text=document_text,
             header_path="",

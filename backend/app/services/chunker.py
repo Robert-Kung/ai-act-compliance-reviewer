@@ -98,7 +98,7 @@ class StructureAwareChunker:
                 )
                 chunks.extend(page_chunks)
             return chunks if chunks else self._split_fixed(
-                "\n".join(p.page_extract_text() or "" for p in PdfReader(io.BytesIO(content)).pages)
+                "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(content)).pages)
             )
         except Exception:
             return []
