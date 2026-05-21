@@ -1,6 +1,6 @@
 """Pydantic models for compliance reports."""
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,7 @@ class LegalReference(BaseModel):
     text: str = Field(..., description="Excerpt of the legal text")
     article: Optional[str] = None
     annex: Optional[str] = None
+    verified: bool = False  # True if node_id confirmed in retrieved chunks by validate_references()
 
 
 class ComplianceGap(BaseModel):
@@ -25,6 +26,14 @@ class ComplianceGap(BaseModel):
     tags: list[str] = Field(default_factory=list)
     confidence: float = Field(0.0, ge=0.0, le=1.0)
     references: list[LegalReference] = Field(default_factory=list)
+    # Structured retry signal — replaces id == "needs_more_context" string sentinel
+    needs_more_context: bool = False
+    # Confidence tier assigned post-audit (confirmed ≥0.80, potential 0.40–0.79, noise <0.40)
+    confidence_tier: Literal["confirmed", "potential", "noise"] = "potential"
+    # True when all references passed validate_references()
+    verified_references: bool = False
+    # True for gaps produced by Topology Auditor (cross-feature emergent risks)
+    emergent_risk: bool = False
 
 
 class ReportSummary(BaseModel):
@@ -42,5 +51,9 @@ class GapReport(BaseModel):
     job_id: str
     summary: ReportSummary
     gaps: list[ComplianceGap] = Field(default_factory=list)
+    emergent_risks: list[ComplianceGap] = Field(default_factory=list)
+    domain_breakdown: dict[str, int] = Field(default_factory=dict)
     system_features: list[dict] = Field(default_factory=list)
+    executive_summary: Optional[str] = None
+    disclaimer: str = "This report is for informational purposes only and does not constitute legal advice."
     generated_at: Optional[str] = None

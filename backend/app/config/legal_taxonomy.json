@@ -1,0 +1,126 @@
+{
+  "_comment": "EU AI Act Annex III high-risk domains and Article 50 capabilities. Update when Commission amends Annex III.",
+  "risk_domains": {
+    "biometrics": {
+      "label": "Biometric Identification and Categorisation",
+      "annex_iii_point": "1",
+      "description": "AI systems used for remote biometric identification, categorisation of natural persons, or emotion recognition",
+      "includes": [
+        "real-time remote biometric identification",
+        "post-remote biometric identification",
+        "biometric categorisation",
+        "emotion recognition inferring psychological states"
+      ]
+    },
+    "critical_infrastructure": {
+      "label": "Critical Infrastructure",
+      "annex_iii_point": "2",
+      "description": "AI intended to be used as safety components in management and operation of critical digital infrastructure, road traffic, or supply of water, gas, heating, or electricity",
+      "includes": [
+        "road traffic management",
+        "water supply systems",
+        "electricity grid management",
+        "gas supply management",
+        "critical digital infrastructure security"
+      ]
+    },
+    "education": {
+      "label": "Education and Vocational Training",
+      "annex_iii_point": "3",
+      "description": "AI used to determine access or admission to educational institutions, evaluate learning outcomes, assess students, or detect prohibited behaviour",
+      "includes": [
+        "admission and selection to educational institutions",
+        "learning outcome assessment",
+        "student evaluation",
+        "cheating detection in examinations"
+      ]
+    },
+    "employment": {
+      "label": "Employment, Workers Management, and Access to Self-Employment",
+      "annex_iii_point": "4",
+      "description": "AI used for recruitment, selection, promotion, termination, task allocation, or monitoring of employees",
+      "includes": [
+        "CV screening and recruitment",
+        "job application filtering",
+        "employee performance evaluation",
+        "promotion and termination decisions",
+        "task allocation and monitoring",
+        "access to self-employment"
+      ]
+    },
+    "essential_services": {
+      "label": "Access to and Enjoyment of Essential Private Services and Public Services",
+      "annex_iii_point": "5",
+      "description": "AI used in creditworthiness evaluation, risk assessment in insurance, access to public benefits, emergency services routing",
+      "includes": [
+        "credit scoring",
+        "insurance risk assessment and pricing",
+        "public benefits eligibility",
+        "emergency services dispatch prioritisation"
+      ]
+    },
+    "law_enforcement": {
+      "label": "Law Enforcement",
+      "annex_iii_point": "6",
+      "description": "AI used by law enforcement authorities for risk assessment, polygraph testing, deep fake detection, crime prediction, or evidence reliability assessment",
+      "includes": [
+        "individual risk assessment for crime",
+        "polygraph and similar lie detection",
+        "deepfake and evidence authenticity detection",
+        "crime analytics and prediction",
+        "profiling in criminal investigations"
+      ]
+    },
+    "migration_border": {
+      "label": "Migration, Asylum, and Border Control Management",
+      "annex_iii_point": "7",
+      "description": "AI used for risk assessment of persons, verification of travel documents, examination of asylum or visa applications",
+      "includes": [
+        "irregular immigration risk assessment",
+        "travel document authenticity verification",
+        "visa and asylum application examination",
+        "border control threat detection"
+      ]
+    },
+    "justice_democracy": {
+      "label": "Administration of Justice and Democratic Processes",
+      "annex_iii_point": "8",
+      "description": "AI used to assist judicial authorities in fact research, applying law to facts, or influencing elections and voting behaviour",
+      "includes": [
+        "judicial decision support",
+        "legal research and case outcome prediction",
+        "election influence and political targeting",
+        "voting behaviour analysis"
+      ]
+    },
+    "general_purpose": {
+      "label": "General Purpose (Outside Annex III)",
+      "annex_iii_point": null,
+      "description": "AI systems that do not fall under any of the 8 Annex III high-risk domains",
+      "includes": []
+    }
+  },
+  "capabilities": {
+    "human_interaction": {
+      "label": "Direct Human Interaction",
+      "article_50_obligation": true,
+      "article_ref": "Article 50(1)",
+      "description": "System directly interacts with natural persons (chatbots, voice agents, recommendation systems shown to end users)",
+      "transparency_obligation": "Inform natural persons they are interacting with an AI system, unless obvious from context"
+    },
+    "synthetic_generation": {
+      "label": "Synthetic Content Generation",
+      "article_50_obligation": true,
+      "article_ref": "Article 50(2)",
+      "description": "System generates synthetic text, audio, image, or video content that could appear genuine",
+      "transparency_obligation": "Label AI-generated content as artificially generated (watermarking, metadata)"
+    },
+    "emotion_recognition": {
+      "label": "Emotion Recognition",
+      "article_50_obligation": true,
+      "article_ref": "Article 50(3)",
+      "description": "System detects or infers the emotional states of natural persons",
+      "transparency_obligation": "Inform natural persons exposed to emotion recognition that the system is being applied to them"
+    }
+  }
+}

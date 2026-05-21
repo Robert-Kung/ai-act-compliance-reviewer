@@ -7,40 +7,44 @@ from app.services.orchestrator import route_after_auditor, route_after_retriever
 
 
 class TestRouteAfterRetriever:
-    def test_empty_results_retries_under_limit(self):
-        state = {"retrieval_results": [], "retriever_retries": 0}
-        assert route_after_retriever(state) == "retrieve"
-
-    def test_empty_results_at_retry_limit_proceeds(self):
-        state = {"retrieval_results": [], "retriever_retries": 2}
+    def test_always_proceeds_to_audit(self):
+        """FALLBACK_QUERIES retries are now handled inside retrieve_legal(), not via LangGraph routing."""
+        state = {"retrieval_results": {}, "context_retry_count": 0}
         assert route_after_retriever(state) == "audit"
 
     def test_has_results_proceeds_to_audit(self):
-        state = {"retrieval_results": [{"node_id": "art-1", "text": "x"}], "retriever_retries": 0}
+        state = {
+            "retrieval_results": {"Feature A": [{"node_id": "art-1", "text": "x"}]},
+            "context_retry_count": 0,
+        }
         assert route_after_retriever(state) == "audit"
 
 
 class TestRouteAfterAuditor:
-    def test_needs_more_context_retries(self):
+    def test_needs_more_context_field_triggers_retry(self):
+        """Structured bool field — not string ID sentinel — triggers retry."""
         gap = ComplianceGap(
-            id="needs_more_context",
+            id="gap-01",
             severity="low",
             title="Need more",
             description="d",
             suggestion="s",
+            needs_more_context=True,
         )
-        state = {"compliance_gaps": [gap], "retriever_retries": 1}
+        state = {"compliance_gaps": [gap], "context_retry_count": 0}
         assert route_after_auditor(state) == "retrieve"
 
     def test_needs_more_context_at_limit_proceeds(self):
+        """context_retry_count >= 1 means we've used our one retry budget."""
         gap = ComplianceGap(
-            id="needs_more_context",
+            id="gap-01",
             severity="low",
             title="Need more",
             description="d",
             suggestion="s",
+            needs_more_context=True,
         )
-        state = {"compliance_gaps": [gap], "retriever_retries": 2}
+        state = {"compliance_gaps": [gap], "context_retry_count": 1}
         assert route_after_auditor(state) == "synthesize"
 
     def test_normal_gaps_proceed_to_synthesize(self):
@@ -50,6 +54,24 @@ class TestRouteAfterAuditor:
             title="Missing disclosure",
             description="d",
             suggestion="s",
+            needs_more_context=False,
         )
-        state = {"compliance_gaps": [gap], "retriever_retries": 0}
+        state = {"compliance_gaps": [gap], "context_retry_count": 0}
+        assert route_after_auditor(state) == "synthesize"
+
+    def test_empty_gaps_proceed_to_synthesize(self):
+        state = {"compliance_gaps": [], "context_retry_count": 0}
+        assert route_after_auditor(state) == "synthesize"
+
+    def test_old_string_sentinel_does_not_trigger_retry(self):
+        """Regression: gap with id='needs_more_context' but needs_more_context=False must NOT retry."""
+        gap = ComplianceGap(
+            id="needs_more_context",
+            severity="low",
+            title="Old sentinel",
+            description="d",
+            suggestion="s",
+            needs_more_context=False,
+        )
+        state = {"compliance_gaps": [gap], "context_retry_count": 0}
         assert route_after_auditor(state) == "synthesize"

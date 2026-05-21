@@ -29,4 +29,7 @@ class AgentMessage(BaseModel):
     status: AgentStatus
     message: str
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+    duration_ms: Optional[int] = None  # Wall-clock elapsed time for this agent
+    tokens_used: Optional[int] = None  # Total LLM tokens consumed by this agent
+    detail: Optional[str] = None  # Error detail text when status == ERROR
     metadata: Optional[dict] = None

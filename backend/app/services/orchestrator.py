@@ -9,21 +9,34 @@ Includes job execution with real-time message broadcasting via callback.
 
 import asyncio
 import operator
+import time
 from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
 
+import structlog
 from langgraph.graph import END, StateGraph
 
 from app.models.agent import AgentMessage, AgentName, AgentStatus
 from app.models.report import ComplianceGap, GapReport
+
+_log = structlog.get_logger()
 
 
 class SystemFeature(TypedDict):
     """A feature/component extracted from the system architecture."""
 
     name: str
-    category: str  # e.g. "llm", "biometric", "decision_system", "data_processing"
-    risk_indicators: list[str]
     description: str
+    # Two-axis EU AI Act compliance taxonomy
+    risk_domain: str  # Annex III domain or "general_purpose"
+    capabilities: list[str]  # Article 50 triggers: human_interaction, synthetic_generation, emotion_recognition
+    annex_iii_ref: str  # e.g. "III.4.1", empty string if general_purpose
+    article_50_applies: bool  # True if capabilities is non-empty
+    # Provenance from Map-Reduce chunking
+    source_section: str  # e.g. "Section 3.2"
+    header_path: str  # e.g. "## Architecture > ### AI Components"
+    raw_text_hash: str  # MD5 of the original chunk text before enrichment
+    # Legacy field kept for backward compat during transition
+    risk_indicators: list[str]
 
 
 class LegalChunk(TypedDict):
@@ -46,7 +59,8 @@ class ComplianceState(TypedDict):
 
     # Agent outputs (accumulated)
     system_features: list[SystemFeature]
-    retrieval_results: list[LegalChunk]
+    intended_purpose: str  # Extracted by Analyzer, used by Topology Auditor
+    retrieval_results: dict[str, list[LegalChunk]]  # feature_name → chunks (per-feature attribution)
     compliance_gaps: list[ComplianceGap]
     final_report: GapReport | None
 
@@ -54,30 +68,79 @@ class ComplianceState(TypedDict):
     messages: Annotated[list[AgentMessage], operator.add]
     current_step: str
     iteration_count: int
-    retriever_retries: int  # max 2 retries if auditor needs more context
+    context_retry_count: int  # Tracks Auditor needs_more_context retries only (max 1)
 
 
 # --- Node Functions ---
 
 
 async def analyze_system(state: ComplianceState) -> dict:
-    """System Analyzer Agent: Extract system features from the document."""
-    from app.services.analyzer import run_analyzer
+    """System Analyzer Agent: Map-Reduce across document chunks, then dedup + sort."""
+    from app.services.analyzer import run_analyzer_on_chunk, reduce_features
+    from app.services.chunker import StructureAwareChunker, enrich_chunk
 
-    features = await run_analyzer(state["document_text"])
+    _t0 = time.monotonic()
+    filename = state.get("filename", "document")
+    document_text = state["document_text"]
+
+    # Map phase: split into chunks
+    chunker = StructureAwareChunker()
+    chunks = chunker.split(document_text, filename)
+    if not chunks:
+        # Fallback to treating entire text as single chunk
+        from app.services.chunker import DocumentChunk
+        import hashlib
+        chunks = [DocumentChunk(
+            text=document_text,
+            header_path="",
+            source_section="",
+            raw_text_hash=hashlib.md5(document_text.encode()).hexdigest(),
+        )]
+
+    # Enrich each chunk with document-level context
+    enriched = [(chunk, enrich_chunk(chunk, filename)) for chunk in chunks]
+
+    # Parallel Analyzer calls with semaphore (max 5 concurrent LLM calls)
+    semaphore = asyncio.Semaphore(5)
+
+    async def analyze_with_semaphore(chunk, enriched_text):
+        async with semaphore:
+            return await run_analyzer_on_chunk(enriched_text, chunk)
+
+    per_chunk_results = await asyncio.gather(
+        *[analyze_with_semaphore(chunk, text) for chunk, text in enriched],
+        return_exceptions=True,
+    )
+
+    # Flatten, skip failed chunks
+    all_features = []
+    for result in per_chunk_results:
+        if isinstance(result, Exception):
+            continue
+        all_features.extend(result)
+
+    # Reduce phase: merge + dedup + priority sort + extract intended_purpose
+    features, intended_purpose = reduce_features(all_features)
+
+    _duration_ms = int((time.monotonic() - _t0) * 1000)
+    _log.info("agent_completed", agent="System_Analyzer", job_id=state.get("job_id"),
+              duration_ms=_duration_ms, chunks=len(chunks), features_extracted=len(features))
+
     return {
         "system_features": features,
+        "intended_purpose": intended_purpose,
         "current_step": "analyzer_done",
         "messages": [
             AgentMessage(
                 agent=AgentName.SYSTEM_ANALYZER,
                 status=AgentStatus.WORKING,
-                message="Analyzing system architecture document...",
+                message=f"Analyzing {len(chunks)} document chunks in parallel...",
             ),
             AgentMessage(
                 agent=AgentName.SYSTEM_ANALYZER,
                 status=AgentStatus.DONE,
-                message=f"Extracted {len(features)} system features.",
+                message=f"Extracted {len(features)} system features from {len(chunks)} chunks.",
+                duration_ms=_duration_ms,
             ),
         ],
     }
@@ -87,15 +150,25 @@ async def retrieve_legal(state: ComplianceState) -> dict:
     """Legal Retriever Agent: Query vector + graph DB for relevant legislation."""
     from app.services.retriever import run_retriever
 
-    results = await run_retriever(state["system_features"])
-    # Accumulate across retries: merge with previous results to avoid losing context on re-retrieval
-    existing = state.get("retrieval_results", [])
-    existing_ids = {r["node_id"] for r in existing}
-    combined = existing + [r for r in results if r["node_id"] not in existing_ids]
+    _t0 = time.monotonic()
+    # run_retriever now returns dict[feature_name, list[LegalChunk]]
+    new_results = await run_retriever(state["system_features"])
+    # Merge with previous results on context retry — merge per feature, dedup by node_id
+    existing = state.get("retrieval_results", {})
+    merged: dict[str, list[LegalChunk]] = dict(existing)
+    for feature_name, chunks in new_results.items():
+        prev_ids = {c["node_id"] for c in merged.get(feature_name, [])}
+        merged[feature_name] = merged.get(feature_name, []) + [
+            c for c in chunks if c["node_id"] not in prev_ids
+        ]
+    total_chunks = sum(len(v) for v in merged.values())
+    _duration_ms = int((time.monotonic() - _t0) * 1000)
+    _log.info("agent_completed", agent="Legal_Retriever", job_id=state.get("job_id"),
+              duration_ms=_duration_ms, features=len(merged), total_chunks=total_chunks)
+
     return {
-        "retrieval_results": combined,
+        "retrieval_results": merged,
         "current_step": "retriever_done",
-        "retriever_retries": state.get("retriever_retries", 0) + 1,
         "messages": [
             AgentMessage(
                 agent=AgentName.LEGAL_RETRIEVER,
@@ -105,7 +178,8 @@ async def retrieve_legal(state: ComplianceState) -> dict:
             AgentMessage(
                 agent=AgentName.LEGAL_RETRIEVER,
                 status=AgentStatus.DONE,
-                message=f"Retrieved {len(results)} legal chunks.",
+                message=f"Retrieved {total_chunks} legal chunks across {len(merged)} features.",
+                duration_ms=_duration_ms,
             ),
         ],
     }
@@ -115,10 +189,21 @@ async def audit_compliance(state: ComplianceState) -> dict:
     """Compliance Auditor Agent: Perform gap analysis."""
     from app.services.auditor import run_auditor
 
-    gaps = await run_auditor(state["system_features"], state["retrieval_results"])
+    _t0 = time.monotonic()
+    gaps = await run_auditor(
+        state["system_features"],
+        state["retrieval_results"],
+        state.get("intended_purpose", ""),
+    )
+    needs_more = any(g.needs_more_context for g in gaps)
+    _duration_ms = int((time.monotonic() - _t0) * 1000)
+    _log.info("agent_completed", agent="Compliance_Auditor", job_id=state.get("job_id"),
+              duration_ms=_duration_ms, gaps=len(gaps), needs_more_context=needs_more)
+
     return {
         "compliance_gaps": gaps,
         "current_step": "auditor_done",
+        "context_retry_count": state.get("context_retry_count", 0) + (1 if needs_more else 0),
         "messages": [
             AgentMessage(
                 agent=AgentName.COMPLIANCE_AUDITOR,
@@ -129,6 +214,7 @@ async def audit_compliance(state: ComplianceState) -> dict:
                 agent=AgentName.COMPLIANCE_AUDITOR,
                 status=AgentStatus.DONE,
                 message=f"Identified {len(gaps)} compliance gaps.",
+                duration_ms=_duration_ms,
             ),
         ],
     }
@@ -138,7 +224,16 @@ async def synthesize_report(state: ComplianceState) -> dict:
     """Report Synthesizer Agent: Generate the final structured report."""
     from app.services.synthesizer import run_synthesizer
 
-    report = await run_synthesizer(state["job_id"], state["compliance_gaps"])
+    _t0 = time.monotonic()
+    report = await run_synthesizer(
+        state["job_id"],
+        state["compliance_gaps"],
+        system_features=[dict(f) for f in state.get("system_features", [])],
+    )
+    _duration_ms = int((time.monotonic() - _t0) * 1000)
+    _log.info("agent_completed", agent="Report_Synthesizer", job_id=state.get("job_id"),
+              duration_ms=_duration_ms, gaps_in_report=report.summary.total_gaps)
+
     return {
         "final_report": report,
         "current_step": "done",
@@ -152,6 +247,7 @@ async def synthesize_report(state: ComplianceState) -> dict:
                 agent=AgentName.REPORT_SYNTHESIZER,
                 status=AgentStatus.DONE,
                 message="Final report generated.",
+                duration_ms=_duration_ms,
             ),
         ],
     }
@@ -161,17 +257,15 @@ async def synthesize_report(state: ComplianceState) -> dict:
 
 
 def route_after_retriever(state: ComplianceState) -> str:
-    """If retriever returned no results and retries remain, retry; else proceed to audit."""
-    if not state.get("retrieval_results") and state.get("retriever_retries", 0) < 2:
-        return "retrieve"
+    """Proceed to audit; retrieval retries (FALLBACK_QUERIES) are handled inside retrieve_legal()."""
     return "audit"
 
 
 def route_after_auditor(state: ComplianceState) -> str:
-    """If auditor flags 'needs_more_context' and retries remain, route back to retriever."""
+    """If auditor flags needs_more_context and retry budget remains, route back to retriever."""
     gaps = state.get("compliance_gaps", [])
-    needs_more = any(g.id == "needs_more_context" for g in gaps)
-    if needs_more and state.get("retriever_retries", 0) < 2:
+    needs_more = any(g.needs_more_context for g in gaps)
+    if needs_more and state.get("context_retry_count", 0) < 1:
         return "retrieve"
     return "synthesize"
 
@@ -240,13 +334,14 @@ async def run_compliance_job(
         "document_text": document_text,
         "filename": filename,
         "system_features": [],
-        "retrieval_results": [],
+        "intended_purpose": "",
+        "retrieval_results": {},
         "compliance_gaps": [],
         "final_report": None,
         "messages": [],
         "current_step": "starting",
         "iteration_count": 0,
-        "retriever_retries": 0,
+        "context_retry_count": 0,
     }
 
     # Notify: pipeline starting
