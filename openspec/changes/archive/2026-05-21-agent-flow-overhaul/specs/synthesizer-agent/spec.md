@@ -64,7 +64,7 @@ The frontend SHALL provide a PDF export button that generates a report PDF clien
 - THEN no backend endpoint is called for PDF rendering
 - AND the PDF is generated entirely in the browser
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Synthesizer Output — domain_breakdown Added
 The existing `GapReport` JSON structure SHALL be extended with domain breakdown and emergent risks sections.

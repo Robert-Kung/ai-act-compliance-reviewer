@@ -121,7 +121,7 @@ After audit, gaps MUST be classified into three tiers and `noise` gaps filtered 
 - THEN `confidence_tier = "noise"` and the gap is removed before Synthesizer input
 - AND it NEVER appears in the final report
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: LangGraph Pipeline Routing — needs_more_context Structured Field
 `route_after_auditor()` MUST check the structured boolean field, not a string ID sentinel.

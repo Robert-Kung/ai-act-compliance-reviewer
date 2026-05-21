@@ -1,6 +1,6 @@
 # Delta Spec: Analyzer Agent
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Analyzer System Prompt — Intended Purpose Focus
 The Analyzer system prompt MUST be rewritten to extract `intended_purpose` and map features to EU AI Act legal categories, replacing the current tech-type extraction approach.

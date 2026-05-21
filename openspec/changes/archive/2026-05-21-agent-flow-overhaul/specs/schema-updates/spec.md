@@ -113,7 +113,7 @@ The `ComplianceState` TypedDict in `backend/app/services/orchestrator.py` SHALL 
 - THEN `ComplianceState.context_retry_count` is incremented
 - AND the field `retriever_retries` no longer exists in `ComplianceState`
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: LangGraph Pipeline Routing (retriever_retries → context_retry_count)
 `route_after_auditor()` and `route_after_retriever()` MUST use `context_retry_count` (max 1) for Auditor retry tracking, separate from the FALLBACK_QUERIES loop inside `retrieve_legal()`.
