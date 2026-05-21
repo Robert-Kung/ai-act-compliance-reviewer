@@ -19,7 +19,14 @@
       "Skill(review)",
       "Skill(review:*)",
       "Bash(git reset *)",
-      "Bash(git commit -m ' *)"
+      "Bash(git commit -m ' *)",
+      "Bash(openspec new *)",
+      "Skill(plan-eng-review)",
+      "Skill(plan-eng-review:*)",
+      "Bash(openspec instructions *)",
+      "Bash(openspec status *)",
+      "Bash(python -m pytest tests/unit/test_orchestrator.py -v)",
+      "Bash(python3 -m pytest tests/unit/test_orchestrator.py -v)"
     ],
     "additionalDirectories": [
       "/home/user/ai-act-compliance-reviewer"

@@ -36,6 +36,8 @@ services:
     volumes:
       - ./backend/app:/app/app
       - ./backend/data:/app/data
+      - ./backend/tests:/app/tests
+      - ./backend/app/config:/app/app/config
 
   # --- Neo4j (Graph Database) ---
   neo4j:
