@@ -2,6 +2,9 @@
 
 import json
 from datetime import datetime
+from pathlib import Path
+
+import structlog
 
 from app.constants import MAX_GAPS_IN_REPORT, MAX_SUGGESTION_CHARS, _ANNEX_III_DOMAINS
 from app.models.report import ComplianceGap, GapReport, ReportSummary
@@ -9,16 +12,27 @@ from app.services import get_default_model, get_llm_client
 from app.services.llm_utils import _parse_llm_json
 from app.services.retry import call_with_retry
 
-SYNTHESIZER_SYSTEM_PROMPT = """You are an EU AI Act Compliance Report Writer producing an executive summary.
+_log = structlog.get_logger()
 
-STRICT RULES:
-1. Do NOT add any new compliance findings or legal citations.
-2. Your ONLY role is to synthesize and communicate the existing findings provided.
-3. De-duplicate identical technical recommendations — mention each remediation once.
-4. Write ≤300 words. Target audience: senior management and legal counsel.
-5. Structure: opening sentence (system overview), main risk areas, top 3 actionable priorities.
+_PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "synthesizer.md"
 
-Return ONLY a JSON object: {"executive_summary": "..."}"""
+_SYNTHESIZER_HARDCODED = (
+    "PROMPT FILE MISSING: synthesizer.md failed to load. "
+    'Synthesize compliance gaps into an executive summary. Return ONLY {"executive_summary": "..."}'
+)
+
+
+def _load_synthesizer_prompt() -> str:
+    try:
+        text = _PROMPT_PATH.read_text(encoding="utf-8")
+        _log.info("prompt_loaded", path=str(_PROMPT_PATH), agent="synthesizer")
+        return text
+    except Exception:
+        _log.warning("prompt_fallback", agent="synthesizer")
+        return _SYNTHESIZER_HARDCODED
+
+
+SYNTHESIZER_SYSTEM_PROMPT = _load_synthesizer_prompt()
 
 
 # Confidence tier sort order
