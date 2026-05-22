@@ -26,7 +26,18 @@
       "Bash(openspec instructions *)",
       "Bash(openspec status *)",
       "Bash(python -m pytest tests/unit/test_orchestrator.py -v)",
-      "Bash(python3 -m pytest tests/unit/test_orchestrator.py -v)"
+      "Bash(python3 -m pytest tests/unit/test_orchestrator.py -v)",
+      "Bash(~/.claude/skills/gstack/bin/gstack-config get *)",
+      "Bash(~/.claude/skills/gstack/bin/gstack-learnings-search --limit 10)",
+      "Bash(~/.claude/skills/gstack/bin/gstack-review-read)",
+      "Bash(.venv/bin/python -m pytest tests/unit/test_vector_store.py -v)",
+      "Bash(.venv/bin/python -m pytest tests/unit/ -v --tb=short)",
+      "Bash(docker compose *)",
+      "Bash(.venv/bin/python scripts/ingest_knowledge.py --dry-run)",
+      "Bash(curl -s --max-time 5 \"http://192.168.2.100:1234/v1/models\")",
+      "Bash(echo \"exit: $?\")",
+      "Bash(.venv/bin/python -)",
+      "Bash(.venv/bin/python scripts/calibration.py)"
     ],
     "additionalDirectories": [
       "/home/user/ai-act-compliance-reviewer"
