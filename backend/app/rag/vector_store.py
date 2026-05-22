@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.config import get_settings
 
@@ -23,6 +23,7 @@ _WORD_RE = re.compile(r"\b[a-z][a-z0-9\-]{1,30}\b")
 # Module-level connection singletons — initialised lazily on first use
 _httpx_client: httpx.AsyncClient | None = None
 _qdrant_client: AsyncQdrantClient | None = None
+_openai_client: Any | None = None  # AsyncOpenAI singleton for the openai embedding path
 
 
 def _tokenize(text: str) -> dict[str, float]:
@@ -47,13 +48,16 @@ async def get_qdrant_client() -> AsyncQdrantClient:
 
 async def close_clients() -> None:
     """Close shared clients; called from FastAPI lifespan shutdown."""
-    global _httpx_client, _qdrant_client
+    global _httpx_client, _qdrant_client, _openai_client
     if _httpx_client is not None:
         await _httpx_client.aclose()
         _httpx_client = None
     if _qdrant_client is not None:
         await _qdrant_client.close()
         _qdrant_client = None
+    if _openai_client is not None:
+        await _openai_client.close()
+        _openai_client = None
 
 
 async def ensure_collection(vector_size: int = 1024) -> None:
@@ -116,10 +120,12 @@ async def embed_text(text: str) -> list[float]:
         resp.raise_for_status()
         return resp.json()["data"][0]["embedding"]
     else:
+        global _openai_client
         from openai import AsyncOpenAI
 
-        client = AsyncOpenAI(api_key=settings.openai_api_key)
-        resp = await client.embeddings.create(
+        if _openai_client is None:
+            _openai_client = AsyncOpenAI(api_key=settings.openai_api_key)
+        resp = await _openai_client.embeddings.create(
             input=text, model=settings.openai_embedding_model
         )
         return resp.data[0].embedding

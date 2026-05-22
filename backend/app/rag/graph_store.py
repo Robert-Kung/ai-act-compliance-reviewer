@@ -230,9 +230,11 @@ async def link_annex_referenced_by(annex_id: str, article_id: str) -> None:
 
 async def query_related_nodes(node_id: str, hops: int = 2) -> list[dict]:
     """Return nodes reachable within N hops via any defined relationship."""
+    if not (1 <= hops <= 5):
+        raise ValueError(f"hops must be 1-5, got {hops}")
     driver = GraphStore().driver
     query = f"""
-    MATCH (n {{id: $node_id}})-[:CONTAINS|REFERENCES|REGULATES|IMPOSES_OBLIGATION_ON*1..{hops}]-(related)
+    MATCH (n {{id: $node_id}})-[:CONTAINS|REFERENCES|REFERENCED_BY|DEFINES|REGULATES|IMPOSES_OBLIGATION_ON*1..{hops}]-(related)
     RETURN DISTINCT
       coalesce(related.id, related.name) AS id,
       coalesce(related.title, related.name, related.id) AS title,

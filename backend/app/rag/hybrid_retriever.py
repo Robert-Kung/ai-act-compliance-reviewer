@@ -19,6 +19,11 @@ from app.services.orchestrator import LegalChunk
 
 logger = structlog.get_logger()
 
+# Module-level cap on concurrent Neo4j sessions across all in-flight requests.
+# Per-request Semaphore(10) only bounds a single request; under concurrent load
+# N requests × 10 sessions each would exhaust the driver pool silently.
+_NEO4J_SEM = asyncio.Semaphore(10)
+
 
 async def hybrid_search(
     query: str,
@@ -48,11 +53,9 @@ async def hybrid_search(
             seen_for_expand.add(nid)
             unique_nids.append(nid)
 
-    # Pass 2 — parallel graph expansion with Semaphore to cap concurrent Neo4j sessions
-    sem = asyncio.Semaphore(10)
-
+    # Pass 2 — parallel graph expansion; _NEO4J_SEM caps total concurrent sessions globally
     async def _expand_with_sem(nid: str) -> list[dict[str, Any]]:
-        async with sem:
+        async with _NEO4J_SEM:
             return await _graph_expand(nid, hops=2)
 
     expansion_results = await asyncio.gather(

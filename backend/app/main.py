@@ -25,7 +25,8 @@ async def lifespan(app: FastAPI):
     from app.rag.graph_store import GraphStore
     from app.rag.vector_store import close_clients
 
-    await GraphStore().close()
+    if GraphStore._instance is not None:
+        await GraphStore().close()
     await close_clients()
 
 

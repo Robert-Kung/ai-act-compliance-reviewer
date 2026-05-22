@@ -436,9 +436,12 @@ class EUAIActIngestionPipeline:
         )
 
         # Build PointStructs, skipping any failed embeds
+        import logging as _log
+        _logger = _log.getLogger(__name__)
         points: list[PointStruct] = []
         for chunk, emb in zip(active, embeddings):
             if isinstance(emb, Exception):
+                _logger.warning("embed_failed chunk_id=%s error=%s", chunk.metadata.chunk_id, emb)
                 continue
             indices, values = build_sparse_vector(chunk.text)
             points.append(
@@ -476,6 +479,9 @@ class EUAIActIngestionPipeline:
         Uses a single GraphStore session + explicit transaction for the entire
         batch — avoids hundreds of per-operation driver.close() cycles.
         """
+        if not chunks:
+            return 0
+
         from app.rag.graph_store import GraphStore, ensure_schema
 
         await ensure_schema()
@@ -515,14 +521,14 @@ class EUAIActIngestionPipeline:
                         for ref_id in chunk.references:
                             if ref_id == chunk.metadata.chunk_id:
                                 continue
-                            if ref_id in by_id:
+                            if ref_id in by_id and ref_id not in annex_ids:
                                 await tx.run(
                                     "MATCH (a:Article {id: $from_id}), (b:Article {id: $to_id}) MERGE (a)-[:REFERENCES]->(b)",
                                     from_id=chunk.metadata.chunk_id,
                                     to_id=ref_id,
                                 )
                                 edges += 1
-                            if ref_id in annex_ids:
+                            elif ref_id in annex_ids:
                                 await tx.run(
                                     """
                                     MATCH (a:Article {id: $aid}), (anx:Annex {id: $anx_id})
