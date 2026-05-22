@@ -5,12 +5,24 @@ Collection: eu_ai_act_chunks
   - Sparse vector: BM25 for keyword matching (legal term precision)
 """
 
+from __future__ import annotations
+
 import hashlib
 import re
+from typing import TYPE_CHECKING
+
 from app.config import get_settings
+
+if TYPE_CHECKING:
+    import httpx
+    from qdrant_client import AsyncQdrantClient
 
 # BM25 tokenizer for sparse vectors
 _WORD_RE = re.compile(r"\b[a-z][a-z0-9\-]{1,30}\b")
+
+# Module-level connection singletons — initialised lazily on first use
+_httpx_client: httpx.AsyncClient | None = None
+_qdrant_client: AsyncQdrantClient | None = None
 
 
 def _tokenize(text: str) -> dict[str, float]:
@@ -22,12 +34,26 @@ def _tokenize(text: str) -> dict[str, float]:
     return tf
 
 
-async def get_qdrant_client():
-    """Get Qdrant async client instance."""
-    from qdrant_client import AsyncQdrantClient
+async def get_qdrant_client() -> AsyncQdrantClient:
+    """Return the module-level Qdrant singleton, creating it on first call."""
+    global _qdrant_client
+    if _qdrant_client is None:
+        from qdrant_client import AsyncQdrantClient as _AQC
 
-    settings = get_settings()
-    return AsyncQdrantClient(host=settings.qdrant_host, port=settings.qdrant_port)
+        settings = get_settings()
+        _qdrant_client = _AQC(host=settings.qdrant_host, port=settings.qdrant_port)
+    return _qdrant_client
+
+
+async def close_clients() -> None:
+    """Close shared clients; called from FastAPI lifespan shutdown."""
+    global _httpx_client, _qdrant_client
+    if _httpx_client is not None:
+        await _httpx_client.aclose()
+        _httpx_client = None
+    if _qdrant_client is not None:
+        await _qdrant_client.close()
+        _qdrant_client = None
 
 
 async def ensure_collection(vector_size: int = 1024) -> None:
@@ -75,18 +101,20 @@ async def embed_text(text: str) -> list[float]:
     - Local BGE-M3 server (OpenAI-compatible API)
     - OpenAI text-embedding-3-small (fallback)
     """
+    global _httpx_client
     settings = get_settings()
 
     if settings.embedding_provider == "local":
         import httpx
 
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                f"{settings.embedding_server_base_url}/v1/embeddings",
-                json={"input": text, "model": settings.embedding_model},
-            )
-            resp.raise_for_status()
-            return resp.json()["data"][0]["embedding"]
+        if _httpx_client is None:
+            _httpx_client = httpx.AsyncClient(timeout=60.0)
+        resp = await _httpx_client.post(
+            f"{settings.embedding_server_base_url}/v1/embeddings",
+            json={"input": text, "model": settings.embedding_model},
+        )
+        resp.raise_for_status()
+        return resp.json()["data"][0]["embedding"]
     else:
         from openai import AsyncOpenAI
 

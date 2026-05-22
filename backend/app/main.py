@@ -21,6 +21,13 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # Shutdown: close shared clients
+    from app.rag.graph_store import GraphStore
+    from app.rag.vector_store import close_clients
+
+    await GraphStore().close()
+    await close_clients()
+
 
 settings = get_settings()
 
