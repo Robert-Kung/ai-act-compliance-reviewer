@@ -396,148 +396,206 @@ class EUAIActIngestionPipeline:
     # ── Storage helpers ───────────────────────────────────────────────────────
 
     async def store_vectors(self, chunks: list[LegalChunk]) -> int:
-        """Embed chunks and upsert to Qdrant with dense + sparse vectors."""
-        from app.rag.vector_store import (
-            embed_text,
-            get_qdrant_client,
-            ensure_collection,
-            build_sparse_vector,
-        )
-        from qdrant_client.models import PointStruct, SparseVector
+        """Embed chunks and upsert to Qdrant with dense + sparse vectors.
+
+        Embeds all chunks in parallel (Semaphore(10)) then upserts in batches
+        of QDRANT_UPSERT_BATCH_SIZE to avoid 756 serial HTTP round-trips.
+        """
+        import asyncio
         import uuid
+
+        from qdrant_client.models import PointStruct, SparseVector
+
+        from app.constants import QDRANT_UPSERT_BATCH_SIZE
+        from app.rag.vector_store import (
+            build_sparse_vector,
+            embed_text,
+            ensure_collection,
+            get_qdrant_client,
+        )
+
+        active = [c for c in chunks if c.text.strip()]
+        if not active:
+            return 0
 
         # Auto-detect embedding dimension from model
         _sample = await embed_text("test")
-        _dim = len(_sample)
-        await ensure_collection(vector_size=_dim)
+        await ensure_collection(vector_size=len(_sample))
         client = await get_qdrant_client()
-        stored = 0
 
-        for chunk in chunks:
-            if not chunk.text.strip():
-                continue
-            embedding = await embed_text(chunk.text[:8000])
-            indices, values = build_sparse_vector(chunk.text)
-            point = PointStruct(
-                id=str(uuid.uuid5(uuid.NAMESPACE_DNS, chunk.metadata.chunk_id)),
-                vector={
-                    "dense": embedding,
-                    "bm25": SparseVector(indices=indices, values=values),
-                },
-                payload={
-                    "chunk_id": chunk.metadata.chunk_id,
-                    "article_id": chunk.metadata.article_id,
-                    "chapter_id": chunk.metadata.chapter_id,
-                    "paragraph_id": chunk.metadata.paragraph_id,
-                    "title": chunk.metadata.title,
-                    "level": chunk.metadata.level,
-                    "text": chunk.text[:2000],
-                    "actors": chunk.actors,
-                    "concepts": chunk.concepts,
-                    "term": chunk.metadata.term,
-                },
-            )
-            await client.upsert(
-                collection_name="eu_ai_act_chunks", points=[point]
-            )
-            stored += 1
+        # Batch embed with bounded concurrency
+        sem = asyncio.Semaphore(10)
 
-        return stored
+        async def _embed(chunk: LegalChunk) -> list[float]:
+            async with sem:
+                return await embed_text(chunk.text[:8000])
 
-    async def store_graph(self, chunks: list[LegalChunk]) -> int:
-        """Create Neo4j nodes + edges from chunks. Returns edge count."""
-        from app.rag.graph_store import (
-            ensure_schema,
-            upsert_chapter,
-            upsert_article,
-            upsert_paragraph,
-            upsert_definition,
-            upsert_annex,
-            upsert_concept,
-            upsert_actor,
-            link_chapter_article,
-            link_article_paragraph,
-            link_article_reference,
-            link_article_concept,
-            link_article_actor,
-            link_article_defines,
-            link_annex_referenced_by,
+        embeddings = await asyncio.gather(
+            *[_embed(c) for c in active],
+            return_exceptions=True,
         )
 
-        await ensure_schema()
-        edges = 0
+        # Build PointStructs, skipping any failed embeds
+        points: list[PointStruct] = []
+        for chunk, emb in zip(active, embeddings):
+            if isinstance(emb, Exception):
+                continue
+            indices, values = build_sparse_vector(chunk.text)
+            points.append(
+                PointStruct(
+                    id=str(uuid.uuid5(uuid.NAMESPACE_DNS, chunk.metadata.chunk_id)),
+                    vector={
+                        "dense": emb,
+                        "bm25": SparseVector(indices=indices, values=values),
+                    },
+                    payload={
+                        "chunk_id": chunk.metadata.chunk_id,
+                        "article_id": chunk.metadata.article_id,
+                        "chapter_id": chunk.metadata.chapter_id,
+                        "paragraph_id": chunk.metadata.paragraph_id,
+                        "title": chunk.metadata.title,
+                        "level": chunk.metadata.level,
+                        "text": chunk.text[:2000],
+                        "actors": chunk.actors,
+                        "concepts": chunk.concepts,
+                        "term": chunk.metadata.term,
+                    },
+                )
+            )
 
-        # Build a quick lookup: chunk_id → chunk
+        # Batch upsert
+        for i in range(0, len(points), QDRANT_UPSERT_BATCH_SIZE):
+            batch = points[i : i + QDRANT_UPSERT_BATCH_SIZE]
+            await client.upsert(collection_name="eu_ai_act_chunks", points=batch)
+
+        return len(points)
+
+    async def store_graph(self, chunks: list[LegalChunk]) -> int:
+        """Create Neo4j nodes + edges from chunks. Returns edge count.
+
+        Uses a single GraphStore session + explicit transaction for the entire
+        batch — avoids hundreds of per-operation driver.close() cycles.
+        """
+        from app.rag.graph_store import GraphStore, ensure_schema
+
+        await ensure_schema()
+
         by_id: dict[str, LegalChunk] = {c.metadata.chunk_id: c for c in chunks}
-        # Collect all annex IDs for reverse edge building
         annex_ids: set[str] = {
             c.metadata.chunk_id for c in chunks if c.metadata.level == "annex"
         }
+        edges = 0
 
-        for chunk in chunks:
-            lvl = chunk.metadata.level
-            if lvl == "chapter":
-                await upsert_chapter(chunk.metadata.chunk_id, chunk.metadata.title)
-            elif lvl == "article":
-                await upsert_article(
-                    chunk.metadata.chunk_id,
-                    chunk.metadata.title,
-                    chunk.text,
-                )
-                if chunk.metadata.chapter_id:
-                    await link_chapter_article(
-                        chunk.metadata.chapter_id, chunk.metadata.chunk_id
-                    )
-                    edges += 1
-                # REFERENCES edges (article → article)
-                for ref_id in chunk.references:
-                    if ref_id != chunk.metadata.chunk_id:
-                        if ref_id in by_id:
-                            await link_article_reference(chunk.metadata.chunk_id, ref_id)
+        driver = GraphStore().driver
+        async with driver.session() as session:
+            async with await session.begin_transaction() as tx:
+                for chunk in chunks:
+                    lvl = chunk.metadata.level
+                    if lvl == "chapter":
+                        await tx.run(
+                            "MERGE (n:Chapter {id: $id}) SET n.title = $title",
+                            id=chunk.metadata.chunk_id,
+                            title=chunk.metadata.title,
+                        )
+
+                    elif lvl == "article":
+                        await tx.run(
+                            "MERGE (n:Article {id: $id}) SET n.title = $title, n.text = $text",
+                            id=chunk.metadata.chunk_id,
+                            title=chunk.metadata.title,
+                            text=chunk.text[:4000],
+                        )
+                        if chunk.metadata.chapter_id:
+                            await tx.run(
+                                "MATCH (c:Chapter {id: $cid}), (a:Article {id: $aid}) MERGE (c)-[:CONTAINS]->(a)",
+                                cid=chunk.metadata.chapter_id,
+                                aid=chunk.metadata.chunk_id,
+                            )
                             edges += 1
-                        # Annex reverse edge
-                        if ref_id in annex_ids:
-                            await link_annex_referenced_by(ref_id, chunk.metadata.chunk_id)
+                        for ref_id in chunk.references:
+                            if ref_id == chunk.metadata.chunk_id:
+                                continue
+                            if ref_id in by_id:
+                                await tx.run(
+                                    "MATCH (a:Article {id: $from_id}), (b:Article {id: $to_id}) MERGE (a)-[:REFERENCES]->(b)",
+                                    from_id=chunk.metadata.chunk_id,
+                                    to_id=ref_id,
+                                )
+                                edges += 1
+                            if ref_id in annex_ids:
+                                await tx.run(
+                                    """
+                                    MATCH (a:Article {id: $aid}), (anx:Annex {id: $anx_id})
+                                    MERGE (a)-[:REFERENCES]->(anx)
+                                    MERGE (anx)-[:REFERENCED_BY]->(a)
+                                    """,
+                                    aid=chunk.metadata.chunk_id,
+                                    anx_id=ref_id,
+                                )
+                                edges += 1
+                        for concept in chunk.concepts:
+                            await tx.run(
+                                "MERGE (n:Concept {name: $name})",
+                                name=concept,
+                            )
+                            await tx.run(
+                                "MATCH (a:Article {id: $aid}), (c:Concept {name: $name}) MERGE (a)-[:REGULATES]->(c)",
+                                aid=chunk.metadata.chunk_id,
+                                name=concept,
+                            )
                             edges += 1
-                # REGULATES edges
-                for concept in chunk.concepts:
-                    await upsert_concept(concept)
-                    await link_article_concept(chunk.metadata.chunk_id, concept)
-                    edges += 1
-                # IMPOSES_OBLIGATION_ON edges
-                for actor in chunk.actors:
-                    await upsert_actor(actor)
-                    await link_article_actor(chunk.metadata.chunk_id, actor)
-                    edges += 1
-            elif lvl == "paragraph":
-                await upsert_paragraph(
-                    chunk.metadata.chunk_id,
-                    chunk.metadata.article_id or "",
-                    chunk.text,
-                )
-                if chunk.metadata.article_id:
-                    await link_article_paragraph(
-                        chunk.metadata.article_id, chunk.metadata.chunk_id
-                    )
-                    edges += 1
-            elif lvl == "definition":
-                await upsert_definition(
-                    chunk.metadata.chunk_id,
-                    chunk.metadata.term or "",
-                    chunk.text,
-                    chunk.metadata.article_id or "",
-                )
-                if chunk.metadata.article_id:
-                    await link_article_defines(
-                        chunk.metadata.article_id, chunk.metadata.chunk_id
-                    )
-                    edges += 1
-            elif lvl == "annex":
-                await upsert_annex(
-                    chunk.metadata.chunk_id,
-                    chunk.metadata.title,
-                    chunk.text,
-                )
+                        for actor in chunk.actors:
+                            await tx.run(
+                                "MERGE (n:Actor {name: $name})",
+                                name=actor,
+                            )
+                            await tx.run(
+                                "MATCH (a:Article {id: $aid}), (ac:Actor {name: $name}) MERGE (a)-[:IMPOSES_OBLIGATION_ON]->(ac)",
+                                aid=chunk.metadata.chunk_id,
+                                name=actor,
+                            )
+                            edges += 1
+
+                    elif lvl == "paragraph":
+                        await tx.run(
+                            "MERGE (n:Paragraph {id: $id}) SET n.article_id = $article_id, n.text = $text",
+                            id=chunk.metadata.chunk_id,
+                            article_id=chunk.metadata.article_id or "",
+                            text=chunk.text[:2000],
+                        )
+                        if chunk.metadata.article_id:
+                            await tx.run(
+                                "MATCH (a:Article {id: $aid}), (p:Paragraph {id: $pid}) MERGE (a)-[:CONTAINS]->(p)",
+                                aid=chunk.metadata.article_id,
+                                pid=chunk.metadata.chunk_id,
+                            )
+                            edges += 1
+
+                    elif lvl == "definition":
+                        await tx.run(
+                            "MERGE (n:Definition {id: $id}) SET n.term = $term, n.meaning = $meaning, n.article_id = $article_id",
+                            id=chunk.metadata.chunk_id,
+                            term=chunk.metadata.term or "",
+                            meaning=chunk.text[:2000],
+                            article_id=chunk.metadata.article_id or "",
+                        )
+                        if chunk.metadata.article_id:
+                            await tx.run(
+                                "MATCH (a:Article {id: $aid}), (d:Definition {id: $did}) MERGE (a)-[:DEFINES]->(d)",
+                                aid=chunk.metadata.article_id,
+                                did=chunk.metadata.chunk_id,
+                            )
+                            edges += 1
+
+                    elif lvl == "annex":
+                        await tx.run(
+                            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text",
+                            id=chunk.metadata.chunk_id,
+                            title=chunk.metadata.title,
+                            text=chunk.text[:4000],
+                        )
+
+                await tx.commit()
 
         return edges
 
