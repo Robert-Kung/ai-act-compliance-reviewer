@@ -4,16 +4,20 @@ Search pipeline:
   1. Dense embed query → Qdrant cosine similarity (semantic)
   2. Sparse BM25 query → Qdrant keyword match (exact terms like "Article 6(1)")
   3. Fuse results with Reciprocal Rank Fusion (RRF)
-  4. For each hit, expand 2 hops in Neo4j (REFERENCES / CONTAINS / REGULATES)
+  4. Two-pass graph expansion:
+       Pass 1 — collect unique node_ids from vector results
+       Pass 2 — asyncio.gather over _graph_expand(nid) for each unique id
   5. Merge, deduplicate, return enriched chunk list
 """
 
-import logging
+import asyncio
 from typing import Any
+
+import structlog
 
 from app.services.orchestrator import LegalChunk
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 async def hybrid_search(
@@ -35,18 +39,47 @@ async def hybrid_search(
     if not vector_results:
         return []
 
+    # Pass 1 — collect unique node IDs (preserving original order for dedup below)
+    unique_nids: list[str] = []
+    seen_for_expand: set[str] = set()
+    for hit in vector_results:
+        nid = hit.get("node_id", "")
+        if nid and nid not in seen_for_expand:
+            seen_for_expand.add(nid)
+            unique_nids.append(nid)
+
+    # Pass 2 — parallel graph expansion with Semaphore to cap concurrent Neo4j sessions
+    sem = asyncio.Semaphore(10)
+
+    async def _expand_with_sem(nid: str) -> list[dict[str, Any]]:
+        async with sem:
+            return await _graph_expand(nid, hops=2)
+
+    expansion_results = await asyncio.gather(
+        *[_expand_with_sem(nid) for nid in unique_nids],
+        return_exceptions=True,
+    )
+
+    # Build nid → related mapping (skip failed expansions)
+    nid_to_related: dict[str, list[dict[str, Any]]] = {}
+    for nid, result in zip(unique_nids, expansion_results):
+        if isinstance(result, Exception):
+            logger.warning("graph_expand_failed", node_id=nid, error=str(result))
+            nid_to_related[nid] = []
+        else:
+            nid_to_related[nid] = result
+
+    # Merge vector hits + graph neighbours, deduplicating by id
     expanded: list[LegalChunk] = []
     seen_ids: set[str] = set()
 
     for hit in vector_results:
-        nid: str = hit.get("node_id", "")
+        nid = hit.get("node_id", "")
         if nid not in seen_ids:
             seen_ids.add(nid)
             expanded.append(hit)
 
-        # Graph expansion — add related nodes not yet in result set
-        related = await _graph_expand(nid, hops=2)
-        for rel in related:
+        for rel in nid_to_related.get(nid, []):
             rel_id = rel.get("id", "")
             if rel_id and rel_id not in seen_ids:
                 seen_ids.add(rel_id)
@@ -117,7 +150,7 @@ async def _hybrid_vector_search(
             if h.score >= min_score
         ]
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Hybrid vector search unavailable: %s", exc)
+        logger.warning("hybrid_vector_search_unavailable", error=str(exc))
         return []
 
 
@@ -128,6 +161,5 @@ async def _graph_expand(node_id: str, hops: int = 2) -> list[dict[str, Any]]:
 
         return await query_related_nodes(node_id, hops=hops)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Graph expansion unavailable: %s", exc)
+        logger.warning("graph_expansion_unavailable", node_id=node_id, error=str(exc))
         return []
-
