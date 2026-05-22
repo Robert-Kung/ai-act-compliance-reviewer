@@ -5,12 +5,13 @@ The Map-Reduce coordination happens in orchestrator.analyze_system().
 """
 
 import json
-import re
 from pathlib import Path
 
 import structlog
 
+from app.constants import _ANNEX_III_DOMAINS
 from app.services import get_default_model, get_llm_client
+from app.services.llm_utils import _parse_llm_json
 from app.services.orchestrator import SystemFeature
 from app.services.retry import call_with_retry
 
@@ -110,15 +111,10 @@ async def run_analyzer_on_chunk(
     )
 
     content = response.choices[0].message.content or "[]"
-    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
-    if match:
-        content = match.group(1).strip()
-
-    try:
-        parsed = json.loads(content)
-        raw_features = parsed if isinstance(parsed, list) else parsed.get("features", [])
-    except json.JSONDecodeError:
+    parsed = _parse_llm_json(content)
+    if parsed is None:
         return []
+    raw_features = parsed if isinstance(parsed, list) else parsed.get("features", [])
 
     features: list[SystemFeature] = []
     for f in raw_features:
@@ -148,12 +144,6 @@ async def run_analyzer_on_chunk(
 
     return features
 
-
-# Annex III domains (non-general_purpose) for priority sort
-_ANNEX_III_DOMAINS = {
-    "biometrics", "critical_infrastructure", "education", "employment",
-    "essential_services", "law_enforcement", "migration_border", "justice_democracy",
-}
 
 
 def reduce_features(

@@ -2,7 +2,8 @@
 
 import pytest
 
-from app.services.retriever import LegalOntologyMapper, _generate_queries, _ANNEX_III_DOMAINS
+from app.constants import _ANNEX_III_DOMAINS
+from app.services.retriever import LegalOntologyMapper, _generate_queries
 from app.services.orchestrator import SystemFeature
 
 

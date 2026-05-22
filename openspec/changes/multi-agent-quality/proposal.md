@@ -3,7 +3,7 @@
 **Change:** `multi-agent-quality`
 **Created:** 2026-05-20
 **Updated:** 2026-05-21
-**Status:** Draft
+**Status:** Reviewed — Ready to implement (P1+P2)
 
 ---
 
@@ -95,3 +95,37 @@
 |---|---|
 | Prompt 熱更新可能讓 LLM 行為改變，影響現有 report 格式 | API 提供 dry-run 模式，可用測試文件預覽輸出再正式儲存 |
 | DB 連線失敗時 prompt 載入失敗 | Startup 時 fallback 至 hardcoded default；log warning |
+
+---
+
+## Review Decisions (2026-05-22 plan-eng-review)
+
+| 決策 | 結果 |
+|---|---|
+| P0 scope | 修改為 file-based prompts（app/prompts/*.md），不做 DB/CRUD/hot-reload。Analyzer prompt 含 {taxonomy_block} 需 .format() |
+| P0 shipping | 拆為獨立 follow-on ticket（見 TODOS.md）|
+| constants 位置 | 延伸 app/constants.py（非新建 app/config/constants.py）|
+| _parse_llm_json 回傳 | 失敗時回傳 None；各 call site 自行處理 fallback |
+| Semaphore 常數 | 拆為兩個：MAX_CONCURRENT_LLM_CALLS（orchestrator/auditor）+ MAX_CONCURRENT_RETRIEVAL_CALLS（retriever）|
+| retriever.py Semaphore | 納入 P2 範圍（原 proposal 遺漏）|
+| _build_legal_reference | 放在 auditor.py（非 llm_utils.py），private helper |
+| Test import regression | test_retriever_phase3.py 需同步更新 import（app.constants）|
+| 測試計畫 | 新增 test_llm_utils.py，12 tests（helper + call-site None guards）|
+
+## GSTACK REVIEW REPORT
+
+| Review | Trigger | Why | Runs | Status | Findings |
+|--------|---------|-----|------|--------|----------|
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
+| Codex Review | `/codex review` | Independent 2nd opinion | 0 | — | — |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | CLEAR (PLAN) | 6 issues, 1 critical gap |
+| Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
+
+**OUTSIDE VOICE (Claude subagent):** 6 findings — test import break (critical), semaphore resource conflation, content scope in synthesizer, None guard coverage gap, _build_legal_reference loop structure, unused Literal import.
+
+**CROSS-MODEL:** Outside voice and eng review agreed on all 6 findings. No tension.
+
+**UNRESOLVED:** 0 unresolved decisions.
+
+**VERDICT:** ENG CLEARED — all 10 review decisions resolved. P1+P2 ready to implement. P0 tracked in TODOS.md.

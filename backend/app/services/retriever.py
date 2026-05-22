@@ -16,17 +16,13 @@ from pathlib import Path
 
 import structlog
 
+from app.constants import MAX_CONCURRENT_RETRIEVAL_CALLS, _ANNEX_III_DOMAINS
 from app.services.orchestrator import LegalChunk, SystemFeature
 
 _log = structlog.get_logger()
 
 _ONTOLOGY_PATH = Path(__file__).parent.parent / "config" / "legal_ontology.json"
 _REQUIRED_ARTICLES_PATH = Path(__file__).parent.parent / "config" / "required_articles.json"
-
-_ANNEX_III_DOMAINS = {
-    "biometrics", "critical_infrastructure", "education", "employment",
-    "essential_services", "law_enforcement", "migration_border", "justice_democracy",
-}
 
 
 class RetrievalHardFailError(RuntimeError):
@@ -100,7 +96,7 @@ async def run_retriever(
     Returns dict[feature_name, list[LegalChunk]] — per-feature attribution.
     Hard-fails (raises RetrievalHardFailError) for Annex III features that get 0 chunks.
     """
-    semaphore = asyncio.Semaphore(5)
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_RETRIEVAL_CALLS)
 
     async def _retrieve_guarded(feature: SystemFeature) -> tuple[str, list[LegalChunk]]:
         async with semaphore:

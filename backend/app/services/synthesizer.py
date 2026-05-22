@@ -1,11 +1,12 @@
 """Report Synthesizer Agent — executive summary + domain-sorted gap report."""
 
 import json
-import re
 from datetime import datetime
 
+from app.constants import MAX_GAPS_IN_REPORT, MAX_SUGGESTION_CHARS, _ANNEX_III_DOMAINS
 from app.models.report import ComplianceGap, GapReport, ReportSummary
 from app.services import get_default_model, get_llm_client
+from app.services.llm_utils import _parse_llm_json
 from app.services.retry import call_with_retry
 
 SYNTHESIZER_SYSTEM_PROMPT = """You are an EU AI Act Compliance Report Writer producing an executive summary.
@@ -19,12 +20,6 @@ STRICT RULES:
 
 Return ONLY a JSON object: {"executive_summary": "..."}"""
 
-
-# Annex III domains for sort ordering (before general_purpose)
-_ANNEX_III_DOMAINS = {
-    "biometrics", "critical_infrastructure", "education", "employment",
-    "essential_services", "law_enforcement", "migration_border", "justice_democracy",
-}
 
 # Confidence tier sort order
 _TIER_ORDER = {"confirmed": 0, "potential": 1}
@@ -67,8 +62,8 @@ async def _generate_executive_summary(gaps: list[ComplianceGap]) -> str:
     # Prepare compact gap list (no new info, just what's already in gaps)
     gap_lines = []
     seen_suggestions: set[str] = set()
-    for g in gaps[:20]:  # Cap at 20 gaps to stay within context
-        sugg_key = g.suggestion[:80].lower()
+    for g in gaps[:MAX_GAPS_IN_REPORT]:
+        sugg_key = g.suggestion[:MAX_SUGGESTION_CHARS].lower()
         dedup_note = " [de-duplicated]" if sugg_key in seen_suggestions else ""
         seen_suggestions.add(sugg_key)
         gap_lines.append(
@@ -95,15 +90,10 @@ async def _generate_executive_summary(gaps: list[ComplianceGap]) -> str:
     )
 
     content = response.choices[0].message.content or "{}"
-    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
-    if match:
-        content = match.group(1).strip()
-
-    try:
-        parsed = json.loads(content)
-        return parsed.get("executive_summary", "")
-    except json.JSONDecodeError:
+    parsed = _parse_llm_json(content)
+    if parsed is None:
         return content[:300]
+    return parsed.get("executive_summary", "")
 
 
 async def run_synthesizer(

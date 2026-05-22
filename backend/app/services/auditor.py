@@ -12,13 +12,13 @@ Pass 2 — Topology Auditor (sequential):
 
 import asyncio
 import json
-import re
-from typing import Literal
 
 import structlog
 
+from app.constants import MAX_CHUNK_CHARS, MAX_CONCURRENT_LLM_CALLS, MAX_LEGAL_CHARS
 from app.models.report import ComplianceGap, LegalReference
 from app.services import get_default_model, get_llm_client
+from app.services.llm_utils import _parse_llm_json
 from app.services.orchestrator import LegalChunk, SystemFeature
 from app.services.retry import call_with_retry
 
@@ -65,6 +65,16 @@ RULES:
 
 Return ONLY a JSON object: {"emergent_gaps": [...]}
 Each gap has: id, severity, title, description, suggestion, confidence, references, emergent_risk: true"""
+
+
+def _build_legal_reference(r: dict) -> LegalReference | None:
+    """Build a LegalReference from a raw dict, filtering to known fields. Returns None on failure."""
+    if not isinstance(r, dict):
+        return None
+    try:
+        return LegalReference(**{k: v for k, v in r.items() if k in LegalReference.model_fields})
+    except Exception:
+        return None
 
 
 class HallucinationError(ValueError):
@@ -144,9 +154,6 @@ async def _run_micro_audit(
     client = get_llm_client()
     model = get_default_model()
 
-    # Build closed-book legal context — only chunks for this feature
-    _MAX_CHUNK_CHARS = 400
-    _MAX_LEGAL_CHARS = 6_000
     legal_text = "\n\n".join(
         f"[{c['node_id']}] {c.get('article', '')}:\n{c['text'][:_MAX_CHUNK_CHARS]}"
         for c in chunks
@@ -180,16 +187,11 @@ async def _run_micro_audit(
     )
 
     content = response.choices[0].message.content or "{}"
-    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
-    if match:
-        content = match.group(1).strip()
-
-    try:
-        parsed = json.loads(content)
-        gaps_raw = parsed.get("gaps", [])
-        needs_more = bool(parsed.get("needs_more_context", False))
-    except json.JSONDecodeError:
+    parsed = _parse_llm_json(content)
+    if parsed is None:
         return []
+    gaps_raw = parsed.get("gaps", [])
+    needs_more = bool(parsed.get("needs_more_context", False))
 
     gaps: list[ComplianceGap] = []
     all_chunks_for_feature = chunks
@@ -197,11 +199,9 @@ async def _run_micro_audit(
     for g in gaps_raw:
         refs: list[LegalReference] = []
         for r in g.get("references", []):
-            if isinstance(r, dict):
-                try:
-                    refs.append(LegalReference(**{k: v for k, v in r.items() if k in LegalReference.model_fields}))
-                except Exception:
-                    pass
+            ref = _build_legal_reference(r)
+            if ref is not None:
+                refs.append(ref)
         gap = ComplianceGap(
             id=g.get("id", f"gap-{len(gaps)+1:02d}"),
             severity=g.get("severity", "medium"),
@@ -262,25 +262,18 @@ async def _run_topology_audit(
     )
 
     content = response.choices[0].message.content or "{}"
-    match = re.search(r"```(?:json)?\s*([\s\S]+?)```", content)
-    if match:
-        content = match.group(1).strip()
-
-    try:
-        parsed = json.loads(content)
-        gaps_raw = parsed.get("emergent_gaps", [])
-    except json.JSONDecodeError:
+    parsed = _parse_llm_json(content)
+    if parsed is None:
         return []
+    gaps_raw = parsed.get("emergent_gaps", [])
 
     gaps: list[ComplianceGap] = []
     for g in gaps_raw:
         refs: list[LegalReference] = []
         for r in g.get("references", []):
-            if isinstance(r, dict):
-                try:
-                    refs.append(LegalReference(**{k: v for k, v in r.items() if k in LegalReference.model_fields}))
-                except Exception:
-                    pass
+            ref = _build_legal_reference(r)
+            if ref is not None:
+                refs.append(ref)
         gaps.append(ComplianceGap(
             id=g.get("id", f"emergent-{len(gaps)+1:02d}"),
             severity=g.get("severity", "high"),
@@ -311,8 +304,7 @@ async def run_auditor(
     if not system_features:
         return []
 
-    # Pass 1: Micro-Audit (parallel, Semaphore(5))
-    semaphore = asyncio.Semaphore(5)
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_LLM_CALLS)
 
     async def micro_audit_with_semaphore(feature: SystemFeature) -> list[ComplianceGap]:
         async with semaphore:

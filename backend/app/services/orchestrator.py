@@ -13,6 +13,8 @@ import operator
 import time
 from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
 
+from app.constants import MAX_CONCURRENT_LLM_CALLS
+
 import structlog
 from langgraph.graph import END, StateGraph
 
@@ -100,8 +102,7 @@ async def analyze_system(state: ComplianceState) -> dict:
     # Enrich each chunk with document-level context
     enriched = [(chunk, enrich_chunk(chunk, filename)) for chunk in chunks]
 
-    # Parallel Analyzer calls with semaphore (max 5 concurrent LLM calls)
-    semaphore = asyncio.Semaphore(5)
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_LLM_CALLS)
 
     async def analyze_with_semaphore(chunk, enriched_text):
         async with semaphore:
