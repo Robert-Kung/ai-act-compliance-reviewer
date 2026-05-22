@@ -30,7 +30,7 @@ python-docx>=1.1.0
 beautifulsoup4>=4.12.0
 lxml>=5.2.0
 
-# Embeddings (local BGE-M3 via API, or fallback)
+# Embeddings (local nomic-embed-text-v2-moe via API, or fallback)
 httpx>=0.27.0
 
 # Utilities

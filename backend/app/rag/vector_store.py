@@ -1,7 +1,7 @@
 """Vector store operations — Qdrant client with hybrid search (dense + sparse BM25).
 
 Collection: eu_ai_act_chunks
-  - Dense vector: BGE-M3 (1024-dim) or OpenAI text-embedding-3-small (1536-dim)
+  - Dense vector: nomic-embed-text-v2-moe (768-dim) or OpenAI text-embedding-3-small (1536-dim)
   - Sparse vector: BM25 for keyword matching (legal term precision)
 """
 
@@ -102,7 +102,7 @@ async def embed_text(text: str) -> list[float]:
     Generate embedding for a text string using the configured embedding provider.
 
     Supports:
-    - Local BGE-M3 server (OpenAI-compatible API)
+    - Local nomic-embed-text-v2-moe server (OpenAI-compatible API)
     - OpenAI text-embedding-3-small (fallback)
     """
     global _httpx_client

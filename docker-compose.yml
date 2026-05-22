@@ -101,14 +101,14 @@ services:
   #   volumes:
   #     - model_cache:/root/.cache/huggingface
 
-  # --- Local Embedding Server (BGE-M3) ---
+  # --- Local Embedding Server (nomic-embed-text-v2-moe) ---
   # Uncomment when running local embeddings.
   # embedding-server:
   #   image: ghcr.io/huggingface/text-embeddings-inference:latest
   #   ports:
   #     - "8002:8000"
   #   environment:
-  #     - MODEL_ID=BAAI/bge-m3
+  #     - MODEL_ID=nomic-ai/nomic-embed-text-v2-moe
   #   deploy:
   #     resources:
   #       reservations:

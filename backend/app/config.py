@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # --- Embedding ---
     embedding_provider: Literal["local", "openai"] = "local"
     embedding_server_base_url: str = "http://embedding-server:8000"
-    embedding_model: str = "bge-m3"
+    embedding_model: str = "text-embedding-nomic-embed-text-v2-moe"
     openai_embedding_model: str = "text-embedding-3-small"
 
     # --- Qdrant (Vector DB) ---

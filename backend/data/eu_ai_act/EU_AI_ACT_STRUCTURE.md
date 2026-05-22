@@ -216,7 +216,7 @@ Fundamental Rights, CE Marking, Post-Market Monitoring
 | `actors` | string[] | Detected actors in text |
 | `concepts` | string[] | Detected concepts in text |
 
-**Embedding**: BGE-M3 (local) or text-embedding-3-small (OpenAI), 1024-dim
+**Embedding**: nomic-embed-text-v2-moe (local) or text-embedding-3-small (OpenAI), 768-dim
 
 **Chunking granularity** (for vector search):
 - Paragraph-level chunks are the primary search targets (~100–400 tokens each)
