@@ -1,11 +1,28 @@
 import { ShieldAlert } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
-export default function Header({ onReset }: { onReset: () => void }) {
+interface HeaderProps {
+  /** Reset callback for the home route. Optional — other routes navigate home instead. */
+  onReset?: () => void;
+}
+
+export default function Header({ onReset }: HeaderProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleLogoClick = () => {
+    if (location.pathname === '/') {
+      onReset?.();
+    } else {
+      navigate('/');
+    }
+  };
+
   return (
     <header className="bg-card border-b border-line px-8 h-16 flex items-center justify-between shrink-0 z-10 w-full relative">
-      <div 
+      <div
         className="flex items-center gap-3 cursor-pointer group"
-        onClick={onReset}
+        onClick={handleLogoClick}
       >
         <div className="bg-accent p-2 rounded-lg text-white shadow-sm transition-colors opacity-90 group-hover:opacity-100">
           <ShieldAlert className="w-5 h-5" />
@@ -14,7 +31,7 @@ export default function Header({ onReset }: { onReset: () => void }) {
           AI Act Guardian
         </span>
       </div>
-      
+
       <div className="flex items-center gap-6 text-[12px] font-semibold">
         <span className="px-[20px] py-[10px] bg-bg text-accent rounded-[100px] border border-line flex items-center gap-2 shadow-sm uppercase tracking-wider">
           <span className="w-2 h-2 rounded-full bg-[#d4a017] shadow-[0_0_8px_rgba(212,160,23,0.4)] animate-pulse"></span>

@@ -1,0 +1,68 @@
+/* Print stylesheet for PDF export (D1 — @media print as primary impl). */
+
+@media screen {
+  .pdf-only {
+    display: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 20mm;
+  }
+
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    font-family: "Noto Sans CJK TC", "Noto Sans CJK SC", "Noto Sans TC", "Noto Sans", "Source Han Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .pdf-only {
+    display: block !important;
+  }
+
+  .page-break {
+    page-break-after: always;
+  }
+
+  .pdf-avoid-break {
+    page-break-inside: avoid;
+  }
+
+  /* Flatten the split view: stack vertically, suppress the legal panel. */
+  .pdf-stack {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+
+  .pdf-stack > * {
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+
+  /* Card-like surfaces become plain blocks in print. */
+  .pdf-card {
+    border: 1px solid #ddd !important;
+    box-shadow: none !important;
+    border-radius: 8px !important;
+    background: #fff !important;
+    page-break-inside: avoid;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+}

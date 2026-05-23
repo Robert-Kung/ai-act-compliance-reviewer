@@ -1,5 +1,10 @@
 FROM node:20-alpine
 
+# CJK font support for PDF print rendering (Lane B6 — Noto Sans CJK).
+# Alpine ships fonts via the font-noto-cjk package.
+RUN apk add --no-cache font-noto-cjk fontconfig \
+    && fc-cache -fv
+
 WORKDIR /app
 
 COPY package.json package-lock.json ./
