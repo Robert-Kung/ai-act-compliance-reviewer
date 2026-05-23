@@ -1,6 +1,7 @@
-"""Unit tests for job_store.py — subscriber queue isolation."""
+"""Unit tests for job_store.py — subscriber queue isolation + state/LRU."""
 
 import asyncio
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -82,3 +83,115 @@ class TestJobStore:
         job = await store.get_job("job_1")
         assert job.status == JobStatus.FAILED
         assert job.error == "something broke"
+
+
+class TestJobState:
+    """D11 — Job.state holds the ComplianceState TypedDict."""
+
+    @pytest.mark.asyncio
+    async def test_state_field_defaults_none(self):
+        job = Job(job_id="j", filename="f")
+        assert job.state is None
+
+    @pytest.mark.asyncio
+    async def test_set_state_overwrites_existing(self):
+        store = JobStore()
+        await store.create_job("job_1", "test.md")
+        await store.set_state("job_1", {"system_features": [{"name": "A"}]})
+        await store.set_state("job_1", {"system_features": [{"name": "B"}]})
+        job = await store.get_job("job_1")
+        assert job.state == {"system_features": [{"name": "B"}]}
+
+    @pytest.mark.asyncio
+    async def test_merge_state_initializes_when_none(self):
+        store = JobStore()
+        await store.create_job("job_1", "test.md")
+        await store.merge_state("job_1", {"intended_purpose": "demo"})
+        job = await store.get_job("job_1")
+        assert job.state == {"intended_purpose": "demo"}
+
+    @pytest.mark.asyncio
+    async def test_merge_state_overlays_partial(self):
+        store = JobStore()
+        await store.create_job("job_1", "test.md")
+        await store.set_state(
+            "job_1",
+            {"system_features": [{"name": "A"}], "intended_purpose": "v1"},
+        )
+        await store.merge_state("job_1", {"intended_purpose": "v2"})
+        job = await store.get_job("job_1")
+        assert job.state["system_features"] == [{"name": "A"}]
+        assert job.state["intended_purpose"] == "v2"
+
+    @pytest.mark.asyncio
+    async def test_merge_state_on_missing_job_is_noop(self):
+        store = JobStore()
+        # Should not raise.
+        await store.merge_state("ghost", {"x": 1})
+        assert await store.get_job("ghost") is None
+
+
+class TestLRUEviction:
+    """LRU eviction: only DONE/FAILED are evictable; RUNNING jobs are immune."""
+
+    @pytest.mark.asyncio
+    async def test_within_capacity_does_not_evict(self):
+        store = JobStore(max_jobs=3)
+        for i in range(3):
+            await store.create_job(f"j{i}", "f")
+        assert len(store._jobs) == 3
+
+    @pytest.mark.asyncio
+    async def test_evicts_oldest_completed_when_over_capacity(self):
+        store = JobStore(max_jobs=2)
+        # Two completed jobs with explicit completed_at timestamps.
+        await store.create_job("old", "f")
+        await store.update_status("old", JobStatus.DONE)
+        await store.create_job("new", "f")
+        await store.update_status("new", JobStatus.DONE)
+        # Force ordering: make "old" older than "new".
+        store._jobs["old"].completed_at = datetime.utcnow() - timedelta(hours=1)
+        store._jobs["new"].completed_at = datetime.utcnow()
+        # Third job should trigger eviction of "old".
+        await store.create_job("third", "f")
+        assert "old" not in store._jobs
+        assert "new" in store._jobs
+        assert "third" in store._jobs
+
+    @pytest.mark.asyncio
+    async def test_lru_never_evicts_running(self):
+        """Regression: RUNNING/PROCESSING/QUEUED must never be evicted."""
+        store = JobStore(max_jobs=2)
+        await store.create_job("active1", "f")
+        await store.update_status("active1", JobStatus.PROCESSING)
+        await store.create_job("active2", "f")
+        await store.update_status("active2", JobStatus.PROCESSING)
+        # No DONE/FAILED jobs exist; adding a third must not evict actives.
+        await store.create_job("active3", "f")
+        assert {"active1", "active2", "active3"}.issubset(store._jobs.keys())
+        assert len(store._jobs) == 3  # over capacity, but actives preserved
+
+    @pytest.mark.asyncio
+    async def test_evicts_failed_in_addition_to_done(self):
+        store = JobStore(max_jobs=2)
+        await store.create_job("failed", "f")
+        await store.set_error("failed", "boom")
+        await store.create_job("done", "f")
+        await store.update_status("done", JobStatus.DONE)
+        store._jobs["failed"].completed_at = datetime.utcnow() - timedelta(hours=1)
+        store._jobs["done"].completed_at = datetime.utcnow()
+        await store.create_job("third", "f")
+        # Oldest terminal job (failed) should be evicted.
+        assert "failed" not in store._jobs
+
+    @pytest.mark.asyncio
+    async def test_eviction_drops_subscriber_queues(self):
+        store = JobStore(max_jobs=1)
+        await store.create_job("old", "f")
+        q = await store.subscribe("old")
+        assert q is not None
+        await store.update_status("old", JobStatus.DONE)
+        store._jobs["old"].completed_at = datetime.utcnow() - timedelta(hours=1)
+        await store.create_job("new", "f")
+        assert "old" not in store._jobs
+        assert "old" not in store._queues

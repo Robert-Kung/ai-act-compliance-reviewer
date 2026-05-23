@@ -311,12 +311,17 @@ compliance_pipeline = build_compliance_graph().compile()
 # Type for message callback (used by WebSocket broadcaster)
 MessageCallback = Callable[[AgentMessage], Awaitable[None]]
 
+# Type for per-step state-update callback (D7' — orchestrator stays decoupled
+# from job_store; router supplies a callback that writes to the store).
+StateUpdateCallback = Callable[[dict], Awaitable[None]]
+
 
 async def run_compliance_job(
     job_id: str,
     document_text: str,
     filename: str,
     on_message: Optional[MessageCallback] = None,
+    on_state_update: Optional[StateUpdateCallback] = None,
 ) -> GapReport:
     """
     Execute the full compliance analysis pipeline for a job.
@@ -326,6 +331,11 @@ async def run_compliance_job(
         document_text: Full text of the uploaded document.
         filename: Original filename.
         on_message: Optional callback invoked for each agent message (for WebSocket push).
+        on_state_update: Optional callback invoked for each agent's node_output
+            dict (D7' — for debug snapshot persistence). The callback receives
+            the raw partial-state dict returned by a node; callers are expected
+            to wrap any side-effecting body in try/except (D15) to avoid
+            blocking the pipeline on storage failures.
 
     Returns:
         The final GapReport.
@@ -359,13 +369,17 @@ async def run_compliance_job(
     final_state = None
     async for state_update in compliance_pipeline.astream(initial_state):
         final_state = state_update
-        # Broadcast any new messages from this step
-        if on_message:
-            for node_name, node_output in state_update.items():
-                if isinstance(node_output, dict) and "messages" in node_output:
-                    for msg in node_output["messages"]:
-                        if isinstance(msg, AgentMessage):
-                            await on_message(msg)
+        for _node_name, node_output in state_update.items():
+            if not isinstance(node_output, dict):
+                continue
+            # Broadcast any new messages from this step (existing pattern)
+            if on_message and "messages" in node_output:
+                for msg in node_output["messages"]:
+                    if isinstance(msg, AgentMessage):
+                        await on_message(msg)
+            # Broadcast the partial state to the debug store (D7')
+            if on_state_update:
+                await on_state_update(node_output)
 
     # Extract final report from last state
     if final_state and "synthesize" in final_state:

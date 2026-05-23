@@ -8,6 +8,7 @@ import structlog
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse
+from app.models.debug import JobDebugSnapshot
 from app.services.job_store import job_store
 from app.services.orchestrator import run_compliance_job
 
@@ -48,11 +49,19 @@ async def _run_job_background(job_id: str, document_text: str, filename: str):
         async def on_message(msg):
             await job_store.add_message(job_id, msg)
 
+        async def on_state_update_safe(partial: dict):
+            """D15: callback failures must never block the pipeline."""
+            try:
+                await job_store.merge_state(job_id, partial)
+            except Exception as e:
+                logger.warning("on_state_update_failed", job_id=job_id, error=str(e))
+
         report = await run_compliance_job(
             job_id=job_id,
             document_text=document_text,
             filename=filename,
             on_message=on_message,
+            on_state_update=on_state_update_safe,
         )
 
         await job_store.set_report(job_id, report)
@@ -132,3 +141,12 @@ def _compute_progress(status: JobStatus, messages: list) -> int:
     # Each agent = ~25%
     done_agents = sum(1 for m in messages if m.status.value == "DONE")
     return min(done_agents * 25, 95)
+
+
+@router.get("/jobs/{job_id}/debug", response_model=JobDebugSnapshot)
+async def get_job_debug(job_id: str):
+    """Return the full debug snapshot for a job (intermediate state + messages)."""
+    job = await job_store.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+    return JobDebugSnapshot.from_job(job)

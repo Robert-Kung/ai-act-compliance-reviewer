@@ -107,3 +107,19 @@ docker compose exec backend python scripts/ingest_knowledge.py
 
 ### Environment Variables
 See `backend/.env.example` for all configurable options including LLM provider, embedding model, and database connection strings.
+
+---
+
+## 🧪 Frontend Tests
+
+Vitest unit tests run against `happy-dom`; Playwright E2E specs drive a real Chromium against the dockerised stack.
+
+```bash
+npm run test            # Vitest unit tests (one-shot)
+npm run test:watch      # Vitest watch mode
+npm run test:coverage   # Vitest with v8 coverage
+npm run test:ui         # Vitest UI explorer
+npm run test:e2e        # Playwright E2E (requires `docker compose up` running on :3079)
+```
+
+> Backend tests still run inside the container: `docker compose exec backend python -m pytest tests/`.
