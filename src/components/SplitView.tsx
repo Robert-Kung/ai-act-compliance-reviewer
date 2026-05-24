@@ -14,15 +14,17 @@ export default function SplitView({ report }: Props) {
 
   const activeGap = data.gaps[activeGapIdx];
   const activeRef = activeGap?.references?.[0];
-  const generatedAt = new Date().toISOString();
+  // Prefer the backend-recorded generation timestamp so re-renders (e.g. opening
+  // the print dialog) don't shift the "Generated:" line.
+  const generatedAt = data.generated_at ?? new Date().toISOString();
 
   return (
     <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-bg h-full text-ink text-[14px] pdf-stack">
       {/* PDF-only header (printed at top of every page) */}
       <div className="pdf-only" aria-hidden="true">
-        <div style={{ borderBottom: '2px solid #5a5a40', paddingBottom: '12px', marginBottom: '20px' }}>
-          <div style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 'bold', color: '#2a2a24' }}>AI Act Guardian — Compliance Gap Report</div>
-          <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>
+        <div className="pdf-header">
+          <div className="pdf-header-title">AI Act Guardian — Compliance Gap Report</div>
+          <div className="pdf-header-meta">
             Generated: {generatedAt} {data.job_id && <>· Job: {data.job_id}</>}
           </div>
         </div>
@@ -89,10 +91,10 @@ export default function SplitView({ report }: Props) {
 
                {/* PDF-only: inline all references under the gap */}
                {item.references && item.references.length > 0 && (
-                 <div className="pdf-only" style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px dashed #ccc' }}>
-                   <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#666', marginBottom: '6px' }}>References</div>
+                 <div className="pdf-only pdf-references">
+                   <div className="pdf-references-label">References</div>
                    {item.references.map((ref, ridx) => (
-                     <div key={ridx} style={{ fontSize: '12px', color: '#333', marginBottom: '6px' }}>
+                     <div key={ridx} className="pdf-reference-item">
                        <strong>{ref.node_id}</strong>: {ref.text}
                      </div>
                    ))}
@@ -102,7 +104,7 @@ export default function SplitView({ report }: Props) {
           ))}
 
           {/* PDF-only footer with disclaimer */}
-          <div className="pdf-only" style={{ marginTop: '24px', paddingTop: '12px', borderTop: '1px solid #ddd', fontSize: '10px', color: '#666', textAlign: 'center' }}>
+          <div className="pdf-only pdf-footer">
             For informational purposes only — not legal advice.
           </div>
         </div>

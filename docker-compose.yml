@@ -16,6 +16,9 @@ services:
     volumes:
       - ./src:/app/src
       - ./index.html:/app/index.html
+      - ./tests:/app/tests
+      - ./vitest.config.ts:/app/vitest.config.ts
+      - ./playwright.config.ts:/app/playwright.config.ts
 
   # --- Backend (Python FastAPI) ---
   backend:

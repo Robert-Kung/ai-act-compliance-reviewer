@@ -20,8 +20,6 @@ export function deriveAgentState(messages: AgentMessage[]) {
 export default function AgentNodeCard({ label, wsName, messages }: Props) {
   const own = messages.filter(m => m.agent === wsName);
   const { status, message, duration_ms } = deriveAgentState(own);
-  const retries = own.filter(m => m.status === 'WORKING').length;
-  const retryCount = Math.max(0, retries - 1);
 
   const Icon =
     status === 'ERROR' ? XCircle :
@@ -57,11 +55,6 @@ export default function AgentNodeCard({ label, wsName, messages }: Props) {
         </span>
         {duration_ms != null && (
           <span className="text-[11px] text-muted">{(duration_ms / 1000).toFixed(1)}s</span>
-        )}
-        {retryCount > 0 && (
-          <span data-testid={`retry-badge-${wsName}`} className="text-[10px] font-mono text-red-600">
-            retry × {retryCount}
-          </span>
         )}
       </div>
       {message && (

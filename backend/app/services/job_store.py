@@ -85,13 +85,19 @@ class JobStore:
 
     async def add_message(self, job_id: str, message: AgentMessage):
         """Add a message and notify all subscribers."""
-        if job_id in self._jobs:
-            self._jobs[job_id].messages.append(message)
-            for queue in self._queues.get(job_id, []):
-                try:
-                    queue.put_nowait(message)
-                except asyncio.QueueFull:
-                    pass
+        async with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return
+            job.messages.append(message)
+            # Snapshot subscriber queues under the lock so eviction can't mutate
+            # the list while we iterate.
+            queues = list(self._queues.get(job_id, []))
+        for queue in queues:
+            try:
+                queue.put_nowait(message)
+            except asyncio.QueueFull:
+                pass
 
     async def set_state(self, job_id: str, state: "ComplianceState"):
         """Overwrite the entire ComplianceState snapshot for a job."""

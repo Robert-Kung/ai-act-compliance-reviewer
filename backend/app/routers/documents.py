@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from datetime import datetime
+from typing import Any
 
 import structlog
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -49,7 +50,7 @@ async def _run_job_background(job_id: str, document_text: str, filename: str):
         async def on_message(msg):
             await job_store.add_message(job_id, msg)
 
-        async def on_state_update_safe(partial: dict):
+        async def on_state_update_safe(partial: dict[str, Any]):
             """D15: callback failures must never block the pipeline."""
             try:
                 await job_store.merge_state(job_id, partial)

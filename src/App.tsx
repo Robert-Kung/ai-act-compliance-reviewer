@@ -17,6 +17,7 @@ export interface GapReport {
     confidence: number;
     references: Array<{ node_id: string; text: string }>;
   }>;
+  generated_at?: string | null;
 }
 
 export default function App() {

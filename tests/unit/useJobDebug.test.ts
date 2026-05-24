@@ -3,6 +3,10 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useJobDebug } from '../../src/hooks/useJobDebug';
 import type { JobDebugSnapshot } from '../../src/types/debug';
 
+// Mirror of POLL_INTERVAL_MS in src/hooks/useJobDebug.ts. Update both if the
+// hook's interval changes.
+const POLL_INTERVAL_MS_FOR_TEST = 5000;
+
 function snapshot(overrides: Partial<JobDebugSnapshot> = {}): JobDebugSnapshot {
   return {
     job_id: 'j1',
@@ -146,6 +150,98 @@ describe('useJobDebug', () => {
     });
     if (result.current.kind === 'loaded') {
       expect(result.current.snapshot.messages).toHaveLength(0);
+    }
+  });
+
+  it('does NOT poll while the WebSocket is healthy', async () => {
+    // Baseline fetch + WS open. Polling must not fire even after waiting.
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(snapshot({ status: 'PROCESSING' }), 200),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderHook(() => useJobDebug('j1'));
+    await vi.waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    // Advance well past the 5s polling interval — no second fetch should happen
+    // while ws is up.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to polling after the WebSocket closes', async () => {
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(snapshot({ status: 'PROCESSING' }), 200),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = renderHook(() => useJobDebug('j1'));
+    await vi.waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+
+    // Queue the snapshot the poll will fetch after WS dies.
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(
+        snapshot({
+          status: 'PROCESSING',
+          intended_purpose: 'updated via polling',
+        }),
+        200,
+      ),
+    );
+
+    act(() => {
+      FakeWebSocket.instances[0].close(); // triggers startPolling
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS_FOR_TEST + 50);
+    });
+
+    await vi.waitFor(() => {
+      if (result.current.kind !== 'loaded') throw new Error('not loaded');
+      expect(result.current.snapshot.intended_purpose).toBe('updated via polling');
+    });
+    // Baseline + one poll tick.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('dedupes a message that arrives via WS and is later included in the polled snapshot', async () => {
+    const wsMsg = {
+      agent: 'System_Analyzer',
+      status: 'DONE',
+      message: 'extracted 1 feature',
+      timestamp: '2026-05-23T11:01:00Z',
+      duration_ms: 4200,
+    };
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(snapshot({ status: 'PROCESSING' }), 200),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = renderHook(() => useJobDebug('j1'));
+    await vi.waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+
+    // WS delivers the message first.
+    act(() => {
+      FakeWebSocket.instances[0].emit(wsMsg);
+    });
+    await vi.waitFor(() => {
+      if (result.current.kind !== 'loaded') throw new Error('not loaded');
+      expect(result.current.snapshot.messages).toHaveLength(1);
+    });
+
+    // Then WS dies; polled snapshot already contains the same message.
+    fetchMock.mockResolvedValueOnce(
+      mockResponse(snapshot({ status: 'PROCESSING', messages: [wsMsg] }), 200),
+    );
+    act(() => {
+      FakeWebSocket.instances[0].close();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS_FOR_TEST + 50);
+    });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    if (result.current.kind === 'loaded') {
+      expect(result.current.snapshot.messages).toHaveLength(1);
     }
   });
 });

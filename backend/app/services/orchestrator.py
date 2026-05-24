@@ -11,7 +11,7 @@ import asyncio
 import hashlib
 import operator
 import time
-from typing import Annotated, Awaitable, Callable, Optional, TypedDict, Union
+from typing import Annotated, Any, Awaitable, Callable, Optional, TypedDict, Union
 
 from app.constants import MAX_CONCURRENT_LLM_CALLS
 
@@ -313,7 +313,8 @@ MessageCallback = Callable[[AgentMessage], Awaitable[None]]
 
 # Type for per-step state-update callback (D7' — orchestrator stays decoupled
 # from job_store; router supplies a callback that writes to the store).
-StateUpdateCallback = Callable[[dict], Awaitable[None]]
+# Partial ComplianceState dict — each node returns only the keys it owns.
+StateUpdateCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
 
 async def run_compliance_job(

@@ -20,9 +20,11 @@ export default function Header({ onReset }: HeaderProps) {
 
   return (
     <header className="bg-card border-b border-line px-8 h-16 flex items-center justify-between shrink-0 z-10 w-full relative">
-      <div
-        className="flex items-center gap-3 cursor-pointer group"
+      <button
+        type="button"
         onClick={handleLogoClick}
+        aria-label="Return to home"
+        className="flex items-center gap-3 cursor-pointer group bg-transparent border-0 p-0 m-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
       >
         <div className="bg-accent p-2 rounded-lg text-white shadow-sm transition-colors opacity-90 group-hover:opacity-100">
           <ShieldAlert className="w-5 h-5" />
@@ -30,7 +32,7 @@ export default function Header({ onReset }: HeaderProps) {
         <span className="font-serif italic font-bold text-[20px] text-accent tracking-[-0.5px]">
           AI Act Guardian
         </span>
-      </div>
+      </button>
 
       <div className="flex items-center gap-6 text-[12px] font-semibold">
         <span className="px-[20px] py-[10px] bg-bg text-accent rounded-[100px] border border-line flex items-center gap-2 shadow-sm uppercase tracking-wider">

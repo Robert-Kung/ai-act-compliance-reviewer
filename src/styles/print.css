@@ -65,4 +65,51 @@
     color: #000 !important;
     text-decoration: none !important;
   }
+
+  /* PDF header (top of first page): title + generated timestamp. */
+  .pdf-header {
+    border-bottom: 2px solid #5a5a40;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+  }
+  .pdf-header-title {
+    font-family: Georgia, serif;
+    font-size: 20px;
+    font-weight: bold;
+    color: #2a2a24;
+  }
+  .pdf-header-meta {
+    font-size: 11px;
+    color: #666;
+    margin-top: 4px;
+  }
+
+  /* Per-gap References block, appended under each gap card. */
+  .pdf-references {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px dashed #ccc;
+  }
+  .pdf-references-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 6px;
+  }
+  .pdf-reference-item {
+    font-size: 12px;
+    color: #333;
+    margin-bottom: 6px;
+  }
+
+  /* Footer with disclaimer + watermark. */
+  .pdf-footer {
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid #ddd;
+    font-size: 10px;
+    color: #666;
+    text-align: center;
+  }
 }

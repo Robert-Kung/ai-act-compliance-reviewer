@@ -30,9 +30,9 @@ type FetchResult =
  * - Mount: fetch /api/v1/jobs/:id/debug once (baseline snapshot).
  * - While non-terminal:
  *   - WebSocket to /ws/v1/agents/status/:id → live message updates (D12).
- *   - Poll /api/v1/jobs/:id/debug every 5s for state-field updates not broadcast
- *     over WS (system_features, retrieval_results, etc.) — also acts as the
- *     WS-disconnect fallback per design.md §5.6.
+ *   - Polling is the WS-disconnect fallback (design.md §5.6): only starts
+ *     after ws.onerror/onclose fires. While WS is healthy, no /debug polls
+ *     are issued.
  * - Terminal: stop polling, close WS.
  *
  * StrictMode-safe: every effect run gets its own `cancelled` flag closure so
@@ -49,7 +49,7 @@ export function useJobDebug(jobId: string | undefined): LoadState {
 
     let cancelled = false;
     let ws: WebSocket | null = null;
-    let pollHandle: number | null = null;
+    let pollHandle: ReturnType<typeof setInterval> | null = null;
 
     const cleanup = () => {
       cancelled = true;
@@ -108,17 +108,19 @@ export function useJobDebug(jobId: string | undefined): LoadState {
       ws.onerror = () => {
         if (cancelled) return;
         setState(prev => prev.kind === 'loaded' ? { ...prev, isLive: false } : prev);
+        startPolling();
       };
 
       ws.onclose = () => {
         if (cancelled) return;
         setState(prev => prev.kind === 'loaded' ? { ...prev, isLive: false } : prev);
+        startPolling();
       };
     }
 
     function startPolling() {
-      if (pollHandle !== null) return;
-      pollHandle = window.setInterval(async () => {
+      if (pollHandle !== null || cancelled) return;
+      pollHandle = setInterval(async () => {
         if (cancelled) return;
         const result = await fetchSnapshot();
         if (cancelled) return;
@@ -134,7 +136,7 @@ export function useJobDebug(jobId: string | undefined): LoadState {
         const fresh = result.snapshot;
         setState(prev => {
           if (prev.kind !== 'loaded') {
-            return { kind: 'loaded', snapshot: fresh, isLive: true };
+            return { kind: 'loaded', snapshot: fresh, isLive: false };
           }
           // Preserve any WS-only messages newer than what the snapshot returned.
           const merged = fresh.messages.slice();
@@ -151,7 +153,7 @@ export function useJobDebug(jobId: string | undefined): LoadState {
         if (isTerminal(fresh.status)) {
           cleanup();
         }
-      }, POLL_INTERVAL_MS) as unknown as number;
+      }, POLL_INTERVAL_MS);
     }
 
     (async () => {
@@ -168,8 +170,8 @@ export function useJobDebug(jobId: string | undefined): LoadState {
       const fresh = baseline.snapshot;
       setState({ kind: 'loaded', snapshot: fresh, isLive: !isTerminal(fresh.status) });
       if (!isTerminal(fresh.status)) {
+        // WS is primary; polling starts only when ws.onerror/onclose fires.
         openWebSocket();
-        startPolling();
       }
     })();
 

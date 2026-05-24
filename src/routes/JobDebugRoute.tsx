@@ -5,6 +5,7 @@ import PipelineGraph from '../components/debug/PipelineGraph';
 import RetrievalView from '../components/debug/RetrievalView';
 import MessageLog from '../components/debug/MessageLog';
 import { useJobDebug } from '../hooks/useJobDebug';
+import type { JobDebugSnapshot } from '../types/debug';
 
 export default function JobDebugRoute() {
   const { job_id } = useParams<{ job_id: string }>();
@@ -49,7 +50,7 @@ function LoadedView({
   snapshot,
   isLive,
 }: {
-  snapshot: import('../types/debug').JobDebugSnapshot;
+  snapshot: JobDebugSnapshot;
   isLive: boolean;
 }) {
   return (
