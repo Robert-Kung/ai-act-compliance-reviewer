@@ -1,10 +1,15 @@
 """Pydantic models for document-related operations."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
+
+def _utcnow() -> datetime:
+    """Timezone-aware UTC now (replaces deprecated datetime.utcnow())."""
+    return datetime.now(timezone.utc)
 
 
 class JobStatus(str, Enum):
@@ -19,7 +24,7 @@ class DocumentUploadResponse(BaseModel):
 
     job_id: str = Field(..., description="Unique job identifier")
     status: JobStatus = JobStatus.QUEUED
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=_utcnow)
 
 
 class JobStatusResponse(BaseModel):

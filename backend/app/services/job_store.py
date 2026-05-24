@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 import structlog
@@ -26,6 +26,16 @@ _log = structlog.get_logger()
 DEFAULT_MAX_JOBS = 100
 
 
+def _utcnow() -> datetime:
+    """Timezone-aware UTC now (replaces deprecated datetime.utcnow())."""
+    return datetime.now(timezone.utc)
+
+
+# Used as the sort-fallback for jobs missing completed_at; must be tz-aware
+# so it stays comparable to _utcnow() values.
+_DATETIME_MAX_UTC = datetime.max.replace(tzinfo=timezone.utc)
+
+
 @dataclass
 class Job:
     """A single compliance analysis job."""
@@ -33,7 +43,7 @@ class Job:
     job_id: str
     filename: str
     status: JobStatus = JobStatus.QUEUED
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=_utcnow)
     completed_at: Optional[datetime] = None
     error: Optional[str] = None
     report: Optional[GapReport] = None
@@ -67,7 +77,7 @@ class JobStore:
             if job_id in self._jobs:
                 self._jobs[job_id].status = status
                 if status == JobStatus.DONE:
-                    self._jobs[job_id].completed_at = datetime.utcnow()
+                    self._jobs[job_id].completed_at = _utcnow()
 
     async def set_report(self, job_id: str, report: GapReport):
         async with self._lock:
@@ -81,7 +91,7 @@ class JobStore:
                 self._jobs[job_id].error = error
                 # Treat FAILED as terminal for LRU eviction purposes.
                 if self._jobs[job_id].completed_at is None:
-                    self._jobs[job_id].completed_at = datetime.utcnow()
+                    self._jobs[job_id].completed_at = _utcnow()
 
     async def add_message(self, job_id: str, message: AgentMessage):
         """Add a message and notify all subscribers."""
@@ -162,7 +172,7 @@ class JobStore:
                 max_jobs=self._max_jobs,
             )
             return
-        evictable.sort(key=lambda kv: kv[1].completed_at or datetime.max)
+        evictable.sort(key=lambda kv: kv[1].completed_at or _DATETIME_MAX_UTC)
         to_evict = len(self._jobs) - self._max_jobs
         for jid, _ in evictable[:to_evict]:
             del self._jobs[jid]

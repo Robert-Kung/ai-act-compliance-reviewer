@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import structlog
@@ -82,7 +82,7 @@ async def analyze_document(file: UploadFile = File(...)):
     Accepts PDF, Markdown, or Word documents.
     Returns a job_id for tracking progress via WebSocket.
     """
-    job_id = f"job_{int(datetime.utcnow().timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
+    job_id = f"job_{int(datetime.now(timezone.utc).timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
 
     # Read and validate
     content = await file.read()

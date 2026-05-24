@@ -11,6 +11,14 @@ const STATUS_COLOR: Record<string, string> = {
   PENDING: 'text-muted',
 };
 
+// Normalise ISO timestamps (naive or tz-aware) to UTC "HH:MM:SS.mmm".
+// Falls back to the raw string if the timestamp is unparseable.
+function formatTime(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  return d.toISOString().slice(11, 23);
+}
+
 export default function MessageLog({ messages }: Props) {
   if (messages.length === 0) {
     return (
@@ -28,7 +36,7 @@ export default function MessageLog({ messages }: Props) {
       {sorted.map((m, i) => (
         <div key={`${m.timestamp}-${i}`} className="px-4 py-2 text-[11px] font-mono leading-snug">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-muted shrink-0">{m.timestamp.split('T')[1]?.slice(0, 12) ?? m.timestamp}</span>
+            <span className="text-muted shrink-0">{formatTime(m.timestamp)}</span>
             <span className="font-semibold text-ink shrink-0">{m.agent}</span>
             <span className={`uppercase text-[10px] font-semibold shrink-0 ${STATUS_COLOR[m.status] ?? 'text-muted'}`}>
               {m.status}

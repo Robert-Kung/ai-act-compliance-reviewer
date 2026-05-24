@@ -1,7 +1,7 @@
 """Report Synthesizer Agent — executive summary + domain-sorted gap report."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import structlog
@@ -153,5 +153,5 @@ async def run_synthesizer(
         system_features=system_features or [],
         executive_summary=executive_summary,
         disclaimer="This report is for informational purposes only and does not constitute legal advice.",
-        generated_at=datetime.utcnow().isoformat(),
+        generated_at=datetime.now(timezone.utc).isoformat(),
     )
