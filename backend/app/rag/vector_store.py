@@ -113,8 +113,13 @@ async def embed_text(text: str) -> list[float]:
 
         if _httpx_client is None:
             _httpx_client = httpx.AsyncClient(timeout=60.0)
+        # Tolerate base URLs with or without the /v1 suffix (OpenAI SDK
+        # convention is to include it; this project's default omits it).
+        base = settings.embedding_server_base_url.rstrip("/")
+        if not base.endswith("/v1"):
+            base = f"{base}/v1"
         resp = await _httpx_client.post(
-            f"{settings.embedding_server_base_url}/v1/embeddings",
+            f"{base}/embeddings",
             json={"input": text, "model": settings.embedding_model},
         )
         resp.raise_for_status()
