@@ -5,42 +5,16 @@
 
 ---
 
-## 1. 需另開 OpenSpec proposal 的大事
+## 1. 進行中的 proposal
 
-### 1.1 RAG + KB ingestion 架構整修
-2026-05-25 跑 `frontend-phase1` 11.4 真實 e2e 時暴露的多層 bug，影響 Retriever 對高風險 feature 的覆蓋判定。
+### 1.1 `rag-data-and-graph-alignment`（已起草）
+2026-05-25 起草。涵蓋 11.4 真實 e2e 暴露的 5 條 bug + retriever metadata-first 重構 + analyzer 強制英文輸出。
+- Proposal: [openspec/changes/rag-data-and-graph-alignment/proposal.md](openspec/changes/rag-data-and-graph-alignment/proposal.md)
+- Design: [openspec/changes/rag-data-and-graph-alignment/design.md](openspec/changes/rag-data-and-graph-alignment/design.md)
+- Tasks: [openspec/changes/rag-data-and-graph-alignment/tasks.md](openspec/changes/rag-data-and-graph-alignment/tasks.md)
+- Spec deltas: retriever-agent / analyzer-agent / auditor-agent / document-intake / legal-knowledge-metadata
 
-| # | Bug | 影響 | 來源 |
-|---|---|---|---|
-| 1 | `required_articles.json` 列了 `annex-iii-1` ~ `annex-iii-8`，但 KB 完全沒有這些 id | **block pipeline** — 高風險 feature 三次 retry 後 hard-fail | [required_articles.json](backend/app/config/required_articles.json) |
-| 2 | KB 實際 Annex id 是 `annex-III`（大寫羅馬、僅章層級）。case + granularity 雙重不符 | 同上 | [ingestion.py:370-391](backend/app/rag/ingestion.py#L370-L391) |
-| 3 | 源 XHTML 的 Annex 子點（1. Biometrics / 2. Critical infrastructure / …）是純文字、無獨立 element id，ingestion 沒做 text-level 子點解析 | 失去最有用的細粒度 | [ingestion.py:370-391](backend/app/rag/ingestion.py#L370-L391) |
-| 4 | Neo4j 寫入 title 時 em-dash (`—`) 變成 surrogate-escape `\udce2\udc80\udc94`；Qdrant 同欄位乾淨 | PDF / debug view 顯示亂碼 | `app/rag/graph_store.py`（待查 driver 編碼設定） |
-| 5 | Concept node（如 `Human Oversight`）漏進 Qdrant，被當作 chunk 回傳 | retrieval 結果雜訊 | ingestion 篩選 / Qdrant payload 設計 |
-
-**修法選項**（proposal 內細談）：
-- A. 改 `required_articles.json` 對齊 chapter 級 → 5 min，最小 unblock，retrieval 拿 Annex III 整章
-- B. ingestion 加 Annex 子點解析（regex 切「1. / 2. /…」）+ 新 id 規則 → 1-2hr，最完整
-- C. retriever 容錯：required id 用 prefix/case-insensitive 比對 → 30 min，不動 KB
-- D. Neo4j 驅動端 encoding 修復 + Concept filter → 與上面平行
-
-建議 proposal 名稱：`rag-kb-alignment` 或 `rag-data-fidelity`。
-
----
-
-### 1.2 Analyzer prompt 是否強制英文輸出？
-**目前行為**：Analyzer prompt 純英文（[analyzer.md](backend/app/prompts/analyzer.md)），但未指定 output 語言，所以中文輸入會得到中文 feature name。
-
-**影響**：
-- Retriever query 1（`name + description`）會帶中文 → 跨語言 embedding 召回率較低
-- Query 2/3 是純英文，受影響有限（`nomic-embed-text-v2-moe` 是多語模型，仍可用）
-
-**選項**：
-- A. Prompt 加 `Output name/description fields in English regardless of input language` → 統一 retrieval 語言
-- B. 保留原語供前端顯示，另存英文翻譯欄位給 retrieval
-- C. 不動，接受 cross-language 召回略損
-
-需要產品決策。`name` 在前端 UI 顯示，改英文會影響中文使用者體驗。
+執行順序：Lane A（資料保真）+ Lane B（metadata 預處理）平行 → Lane C（retriever 重構）→ Lane D（agent / pipeline 對齊）。
 
 ---
 
