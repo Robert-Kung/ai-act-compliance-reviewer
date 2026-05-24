@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AgentMessage, JobDebugSnapshot, LoadState } from '../types/debug';
 
 const POLL_INTERVAL_MS = 5000;
@@ -7,13 +7,22 @@ function isTerminal(status: string): boolean {
   return status === 'DONE' || status === 'FAILED';
 }
 
+function messageKey(m: AgentMessage): string {
+  return `${m.timestamp}-${m.agent}-${m.status}-${m.message}`;
+}
+
 function dedupeMessages(existing: AgentMessage[], incoming: AgentMessage): AgentMessage[] {
-  const key = `${incoming.timestamp}-${incoming.agent}-${incoming.status}-${incoming.message}`;
-  if (existing.some(m => `${m.timestamp}-${m.agent}-${m.status}-${m.message}` === key)) {
+  const key = messageKey(incoming);
+  if (existing.some(m => messageKey(m) === key)) {
     return existing;
   }
   return [...existing, incoming];
 }
+
+type FetchResult =
+  | { kind: 'ok'; snapshot: JobDebugSnapshot }
+  | { kind: 'notFound' }
+  | { kind: 'error'; message: string };
 
 /**
  * Subscribe to the live debug snapshot of a job.
@@ -21,60 +30,62 @@ function dedupeMessages(existing: AgentMessage[], incoming: AgentMessage): Agent
  * - Mount: fetch /api/v1/jobs/:id/debug once (baseline snapshot).
  * - While non-terminal:
  *   - WebSocket to /ws/v1/agents/status/:id → live message updates (D12).
- *   - Poll /api/v1/jobs/:id/debug every 5s for state-field updates that aren't
- *     broadcast over WS (system_features, retrieval_results, etc.) — also acts
- *     as the WS-disconnect fallback per design.md §5.6.
- * - Terminal: stop polling, close WS, one final fetch to capture the last state.
+ *   - Poll /api/v1/jobs/:id/debug every 5s for state-field updates not broadcast
+ *     over WS (system_features, retrieval_results, etc.) — also acts as the
+ *     WS-disconnect fallback per design.md §5.6.
+ * - Terminal: stop polling, close WS.
+ *
+ * StrictMode-safe: every effect run gets its own `cancelled` flag closure so
+ * the first mount's in-flight fetch can't setState after cleanup.
  */
 export function useJobDebug(jobId: string | undefined): LoadState {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
-  const wsRef = useRef<WebSocket | null>(null);
-  const pollRef = useRef<number | null>(null);
-  const cancelledRef = useRef(false);
 
   useEffect(() => {
-    cancelledRef.current = false;
     if (!jobId) {
       setState({ kind: 'notFound' });
       return;
     }
 
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+    let pollHandle: number | null = null;
+
     const cleanup = () => {
-      cancelledRef.current = true;
-      if (pollRef.current !== null) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
+      cancelled = true;
+      if (pollHandle !== null) {
+        clearInterval(pollHandle);
+        pollHandle = null;
       }
-      if (wsRef.current) {
-        try { wsRef.current.close(); } catch { /* ignore */ }
-        wsRef.current = null;
+      if (ws) {
+        try { ws.close(); } catch { /* ignore */ }
+        ws = null;
       }
     };
 
-    async function fetchSnapshot(): Promise<JobDebugSnapshot | 'notFound' | { error: string }> {
+    async function fetchSnapshot(): Promise<FetchResult> {
       try {
         const res = await fetch(`/api/v1/jobs/${jobId}/debug`);
-        if (res.status === 404) return 'notFound';
-        if (!res.ok) return { error: `HTTP ${res.status}` };
-        return (await res.json()) as JobDebugSnapshot;
+        if (res.status === 404) return { kind: 'notFound' };
+        if (!res.ok) return { kind: 'error', message: `HTTP ${res.status}` };
+        return { kind: 'ok', snapshot: (await res.json()) as JobDebugSnapshot };
       } catch (e) {
-        return { error: e instanceof Error ? e.message : String(e) };
+        return { kind: 'error', message: e instanceof Error ? e.message : String(e) };
       }
     }
 
-    function openWebSocket(initial: JobDebugSnapshot) {
+    function openWebSocket() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/ws/v1/agents/status/${jobId}`;
-      let ws: WebSocket;
       try {
         ws = new WebSocket(url);
       } catch {
-        return; // fall back to polling only
+        ws = null;
+        return;
       }
-      wsRef.current = ws;
 
       ws.onmessage = (event) => {
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         try {
           const data = JSON.parse(event.data) as AgentMessage;
           if (data.type === 'ping') return;
@@ -95,53 +106,49 @@ export function useJobDebug(jobId: string | undefined): LoadState {
       };
 
       ws.onerror = () => {
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setState(prev => prev.kind === 'loaded' ? { ...prev, isLive: false } : prev);
       };
 
       ws.onclose = () => {
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setState(prev => prev.kind === 'loaded' ? { ...prev, isLive: false } : prev);
       };
-
-      // Note: status confirmed from `initial` — we only open WS for non-terminal jobs.
-      void initial;
     }
 
     function startPolling() {
-      if (pollRef.current !== null) return;
-      pollRef.current = window.setInterval(async () => {
-        if (cancelledRef.current) return;
+      if (pollHandle !== null) return;
+      pollHandle = window.setInterval(async () => {
+        if (cancelled) return;
         const result = await fetchSnapshot();
-        if (cancelledRef.current) return;
-        if (result === 'notFound') {
+        if (cancelled) return;
+        if (result.kind === 'notFound') {
           setState({ kind: 'notFound' });
           cleanup();
           return;
         }
-        if ('error' in result) {
-          // transient — keep current state but mark not-live
+        if (result.kind === 'error') {
           setState(prev => prev.kind === 'loaded' ? { ...prev, isLive: false } : prev);
           return;
         }
+        const fresh = result.snapshot;
         setState(prev => {
           if (prev.kind !== 'loaded') {
-            return { kind: 'loaded', snapshot: result, isLive: true };
+            return { kind: 'loaded', snapshot: fresh, isLive: true };
           }
           // Preserve any WS-only messages newer than what the snapshot returned.
-          const merged = result.messages.slice();
+          const merged = fresh.messages.slice();
           for (const m of prev.snapshot.messages) {
-            const key = `${m.timestamp}-${m.agent}-${m.status}-${m.message}`;
-            if (!merged.some(x => `${x.timestamp}-${x.agent}-${x.status}-${x.message}` === key)) {
+            if (!merged.some(x => messageKey(x) === messageKey(m))) {
               merged.push(m);
             }
           }
           return {
             ...prev,
-            snapshot: { ...result, messages: merged },
+            snapshot: { ...fresh, messages: merged },
           };
         });
-        if (isTerminal(result.status)) {
+        if (isTerminal(fresh.status)) {
           cleanup();
         }
       }, POLL_INTERVAL_MS) as unknown as number;
@@ -149,18 +156,19 @@ export function useJobDebug(jobId: string | undefined): LoadState {
 
     (async () => {
       const baseline = await fetchSnapshot();
-      if (cancelledRef.current) return;
-      if (baseline === 'notFound') {
+      if (cancelled) return;
+      if (baseline.kind === 'notFound') {
         setState({ kind: 'notFound' });
         return;
       }
-      if ('error' in baseline) {
-        setState({ kind: 'error', message: baseline.error });
+      if (baseline.kind === 'error') {
+        setState({ kind: 'error', message: baseline.message });
         return;
       }
-      setState({ kind: 'loaded', snapshot: baseline, isLive: !isTerminal(baseline.status) });
-      if (!isTerminal(baseline.status)) {
-        openWebSocket(baseline);
+      const fresh = baseline.snapshot;
+      setState({ kind: 'loaded', snapshot: fresh, isLive: !isTerminal(fresh.status) });
+      if (!isTerminal(fresh.status)) {
+        openWebSocket();
         startPolling();
       }
     })();

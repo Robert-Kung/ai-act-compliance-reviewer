@@ -16,11 +16,21 @@ export default defineConfig(({mode}) => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
+      // Otherwise: still watch src/ but ignore tests/ + Playwright artefacts to keep
+      // E2E runs stable (Vite was forcing page reloads when test files mutated mid-run).
+      watch: process.env.DISABLE_HMR === 'true'
+        ? null
+        : {
+            ignored: [
+              '**/tests/**',
+              '**/test-results/**',
+              '**/playwright-report/**',
+              '**/.git/**',
+              '**/node_modules/**',
+            ],
+          },
       // Proxy API and WebSocket requests to the Python FastAPI backend
       proxy: {
         '/api/v1': {
@@ -32,6 +42,7 @@ export default defineConfig(({mode}) => {
           ws: true,
           changeOrigin: true,
         },
-      },    },
+      },
+    },
   };
 });

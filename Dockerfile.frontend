@@ -1,9 +1,17 @@
 FROM node:20-alpine
 
 # CJK font support for PDF print rendering (Lane B6 — Noto Sans CJK).
-# Alpine ships fonts via the font-noto-cjk package.
-RUN apk add --no-cache font-noto-cjk fontconfig \
+# Chromium + deps for in-container Playwright E2E (Lane D8).
+RUN apk add --no-cache \
+      font-noto-cjk fontconfig \
+      chromium nss freetype harfbuzz ca-certificates ttf-freefont \
     && fc-cache -fv
+
+# Point Playwright at the system chromium instead of its bundled headless-shell
+# (which has no alpine build).
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \
+    PW_BASE_URL=http://localhost:3000
 
 WORKDIR /app
 
