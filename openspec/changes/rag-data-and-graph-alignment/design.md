@@ -2,7 +2,7 @@
 
 **Change:** `rag-data-and-graph-alignment`
 **Created:** 2026-05-25
-**Status:** Draft
+**Status:** Review Complete (2026-05-25)
 
 ---
 
@@ -46,20 +46,35 @@
 | D8 | `hybrid_retriever.py` 命運 | **重構為 orchestrator**，不刪 | 既有測試 / WebSocket 訊息流量依賴；內部 pipeline 改三段式即可 |
 | D9 | Vector rerank scope | 在「rule + graph 篩出的 bounded set」內 rerank（< 50 chunks） | 不再對全 KB 撈；速度提升 + 結果可控 |
 | D10 | Fallback 機制 | rule + graph 集合 < 5 chunks 時 fall back 到全 KB vector | 防止 metadata 漏覆蓋情境完全失召 |
-| D11 | Neo4j encoding fix | driver 端 `encoding='utf-8'` + ingestion 端 `text.encode('utf-8').decode('utf-8')` 校驗 | 防 surrogate-escape；同時規範未來新欄位 |
-| D12 | Concept node filter | retrieval 時剔除「text 為空或 < 20 字」的 graph-expanded node | 不一刀切；保留長 text 的 Concept node 仍可用 |
+| D11 | Neo4j encoding | **防禦性驗證，非緊急 bug fix**。現有 DB surrogate count = 0（已驗證）。`upsert_*` 加校驗：detect `0xD800-0xDFFF` → raise + log，不 silent corrupt | 防止未來 re-ingest 引入髒資料；不改 driver 參數（無 API 支援） |
+| D12 | Concept / Actor node 定位 | **graph traversal hub，不是 text source**。`id=NULL`、`text=NULL` 是正確設計。`query_articles_by_concept` / `query_articles_by_actor` 回傳 `set[article_id]`，text 由 Qdrant 提供 | 不為 Concept/Actor 加 text；不修改 Neo4j schema |
 | D13 | obligations.json 結構 | `{article_id: {actor: [obligation entries]}, ...}` with each entry having `{summary, source_text, conditions}` | 平衡可讀性 + Auditor 引用便利性 |
 | D14 | Migration 策略 | 新 metadata 上線後 keep `required_articles.json` 一個 sprint 作為 fallback；驗證後刪除 | 漸進切換，降風險 |
+| D15 | Analyzer multi-domain 輸出 | **同一系統元件可輸出多條 SystemFeature（不同 risk_domain）**，dedup key `(name.lower(), risk_domain)` 保留，不合併跨 domain entries | 「人臉識別用於執法」應同時在 `biometrics` + `law_enforcement` 各產出一條 |
+| D16 | graph_retriever 回傳型別 | helpers 回傳 `set[str]`（article_id），不含 text。text 統一由 Qdrant paragraph chunks 提供 | Neo4j Article.text 截斷 4000 chars；Qdrant paragraph chunks 完整覆蓋（art-9 有 11 段合計 4086 chars） |
+| D17 | Retriever 無新 LLM 呼叫 | Retriever 整個 pipeline（rule → graph → vector rerank）**零新 LLM call**；所有路由決策為 rule-based 或 graph-based | LLM 職責邊界：Analyzer（文件理解）和 Auditor（gap analysis）；Retriever 的「智能」來自 knowledge graph |
 
 ---
 
 ## 6 大層次定義
 
+### 0. Step 0 — Minimum Viable Fix（pre-Lane）
+
+[backend/app/config/required_articles.json](backend/app/config/required_articles.json) 中所有 `annex-iii-{N}` 改為 `annex-III`（大寫、無子點）。這是 e2e hard-fail 的直接死因，修復後 coverage check 可通過。
+
+```json
+"annex-iii-1" → "annex-III"   // biometrics
+"annex-iii-2" → "annex-III"   // critical_infrastructure
+...（所有 8 個 domain 同步修改）
+```
+
+此 commit 獨立合入，無需其他 Lane 的工作。`required_articles.json` 本身在 Sprint 3 驗收後整體退役。
+
 ### 1. 資料層（Data）
 
 **現有檔案異動：**
 - [backend/data/eu_ai_act/eu_ai_act_oj.xhtml](backend/data/eu_ai_act/eu_ai_act_oj.xhtml) — 不動，仍是 source of truth
-- [backend/app/config/required_articles.json](backend/app/config/required_articles.json) — **逐步退役**，本期保留作 fallback
+- [backend/app/config/required_articles.json](backend/app/config/required_articles.json) — Step 0 先修 annex ID；Sprint 3 後整體退役
 
 **新增檔案：**
 ```
@@ -179,14 +194,17 @@ LegalChunk[] (each with selection_reason ∈ {rule, graph_concept, graph_actor, 
 
 **Analyzer（[backend/app/services/analyzer.py](backend/app/services/analyzer.py) + [backend/app/prompts/analyzer.md](backend/app/prompts/analyzer.md)）：**
 - Prompt 加：「Output `name` and `description` in English regardless of input language. Preserve the original-language name in `original_name`.」
-- Prompt 加：「Output `legal_concepts: list[str]` from `{Biometric Identification, Emotion Recognition, ...}` enumeration」
-- Prompt 加：「Output `triggered_actors: list[str]` from `{provider, deployer, user, authority}` enumeration」
+- Prompt 加：「Output `legal_concepts: list[str]` from `{Biometric Identification, Emotion Recognition, ...}` enumeration」（neo4j Concept node names 的 subset）
+- Prompt 加：「Output `triggered_actors: list[str]` from `{provider, deployer, user, authority}` enumeration」（neo4j Actor node names 的 subset）
+- Prompt 加：「**A single AI component may appear under multiple `risk_domain` values if it genuinely spans multiple Annex III categories. Output one JSON object per domain.**」
 - SystemFeature TypedDict 新增 `original_name: str`、`legal_concepts: list[str]`、`triggered_actors: list[str]`
+- `reduce_features()` dedup key `(name.lower(), risk_domain)` 保留不變，跨 domain 的同名 feature 不合併
 
 **Retriever（[backend/app/services/retriever.py](backend/app/services/retriever.py)）：**
 - `_generate_queries` 改為三段 pipeline orchestrator（呼叫 metadata_store / graph_retriever / vector_reranker）
 - `_REQUIRED_ARTICLES` 改為從 `risk_domain_to_articles.json` 載入
 - 保留 `RetrievalHardFailError` 但 hard-fail 條件改為「rule layer 沒拿到任何 article 且 graph fallback 也空」
+- **零新 LLM 呼叫**：graph / rule 決策全部 deterministic；`legal_concepts` + `triggered_actors` 來自 Analyzer 輸出，不在 Retriever 裡打 LLM
 
 **Auditor（[backend/app/services/auditor.py](backend/app/services/auditor.py)）：**
 - LLM input 從 `retrieval_results: dict[str, list[LegalChunk]]` 改為 `obligations_to_check: list[ObligationEntry]`
@@ -200,8 +218,8 @@ LegalChunk[] (each with selection_reason ∈ {rule, graph_concept, graph_actor, 
 
 **新增：**
 - `backend/app/rag/metadata_store.py` — 載入 + cache + query API
-- `backend/app/rag/graph_retriever.py` — 純 graph query 邏輯
-- `backend/app/rag/vector_reranker.py` — bounded vector rerank（取代直接呼叫 hybrid_search）
+- `backend/app/rag/graph_retriever.py` — 純 graph query，helpers 回傳 `set[str]`（article_id），不含 text
+- `backend/app/rag/vector_reranker.py` — bounded vector rerank（接收 article_ids，在 Qdrant paragraph chunks 中 filter + RRF）
 
 **Refactor：**
 - `backend/app/rag/hybrid_retriever.py` — `hybrid_search` 改為三段 orchestrator
@@ -246,15 +264,18 @@ LegalChunk[] (each with selection_reason ∈ {rule, graph_concept, graph_actor, 
 
 ## Migration / Rollout
 
+0. **Step 0（即時，< 1h）：**
+   - `required_articles.json` 所有 `annex-iii-{N}` → `annex-III`，獨立 commit 合入
+   - 重跑 e2e 確認 hard-fail 消除，建立可驗收基線
 1. **Sprint 1（Lane A + B 平行）：**
-   - Lane A: Annex 子點 parsing + Neo4j encoding fix + ingest 重跑
+   - Lane A: Annex 子點 parsing + `upsert_*` 防禦性 encoding 校驗 + ingest 重跑
    - Lane B: `risk_domain_to_articles.json` 起草 + 人工 review（3-4 天）
 2. **Sprint 1.5：** `metadata_store.py` + `graph_retriever.py` 寫好，unit test 綠
 3. **Sprint 2（Lane C + B 並行）：**
-   - Lane C: hybrid_retriever refactor 為 orchestrator
+   - Lane C: hybrid_retriever refactor 為 orchestrator（三段式 rule→graph→vector）
    - Lane B: `obligations.json` 起草 + 人工 review（5-7 天，可分 article 批次）
 4. **Sprint 3（Lane D）：**
-   - Analyzer prompt + schema 補欄位
+   - Analyzer prompt + schema 補欄位（含 multi-domain guidance + legal_concepts + triggered_actors）
    - Auditor 改用 obligations input
    - Debug view 加 selection_reason 顯示
 5. **驗收：** 跑 [tests/fixtures/e2e-test-spec.md](tests/fixtures/e2e-test-spec.md) 中英文版各一次
@@ -281,6 +302,9 @@ LegalChunk[] (each with selection_reason ∈ {rule, graph_concept, graph_actor, 
 ## Open Questions
 
 1. `legal_actors.json` 是否必要？或可直接 inline 在 ontology 中 — **待 Lane B 起草時決定**
-2. Annex 子點是新 label `(:AnnexSubpoint)` 還是 `(:Annex)` 加 `parent_id` — 傾向後者（schema 簡單），但要確認 query helper 不變
-3. Auditor 對 `obligations.json` 缺漏的 article 是否該 hard-fail？或軟降級用 chunk text — 傾向軟降級 + warning
-4. 第一版 obligations.json 覆蓋率目標（60%? 80%? 100%?） — 建議 60% ship、後續迭代
+
+> **OQ2 — 已決定**：Annex 子點 node 使用 `(:Annex)` 加 `parent_id` 屬性，不新增 `(:AnnexSubpoint)` label。理由：schema 簡單；`query_related_nodes` 的 Cypher 不需改動；`ensure_schema` 只需加 `parent_id` index。
+
+> **OQ3 — 已決定**：Auditor 對 `obligations.json` 缺漏的 article 軟降級：改用 KB chunk text 的首段 + `structlog.warning`，不 hard-fail。理由：obligations.json 初版覆蓋率 60%，過硬的 fail 條件會讓 30% 的 article 無法被 audit。
+
+> **OQ4 — 已決定**：第一版 obligations.json 覆蓋率目標 60%（≥ 30 核心 article × provider + deployer）即可 ship；後續迭代補足。
