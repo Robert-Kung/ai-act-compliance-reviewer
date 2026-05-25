@@ -59,7 +59,18 @@ _CONCEPT_PATTERNS: list[tuple[str, str]] = [
 
 
 def _clean(text: str) -> str:
-    """Normalise non-breaking spaces and strip excess whitespace."""
+    """Normalise non-breaking spaces and strip excess whitespace.
+
+    Raises ValueError if surrogate codepoints (0xD800-0xDFFF) are present —
+    these indicate upstream encoding corruption and must not be persisted.
+    """
+    for ch in text:
+        cp = ord(ch)
+        if 0xD800 <= cp <= 0xDFFF:
+            raise ValueError(
+                f"surrogate codepoint U+{cp:04X} detected in input text; "
+                "refusing to persist corrupted unicode"
+            )
     text = unicodedata.normalize("NFKD", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -74,7 +85,7 @@ class LegalChunkMetadata:
     paragraph_id: Optional[str] = None
     parent_id: Optional[str] = None
     title: str = ""
-    level: str = "article"  # chapter | article | paragraph | definition | annex
+    level: str = "article"  # chapter | article | paragraph | definition | annex | annex_subpoint
     term: Optional[str] = None  # for definitions only
 
 
@@ -244,6 +255,54 @@ class EUAIActIngestionPipeline:
                 )
         return chunks
 
+    def _annex_subpoint_chunks(
+        self, anx_el: BeautifulSoup, annex_id: str, annex_num: str
+    ) -> list[LegalChunk]:
+        """Split annex top-level numbered items (1., 2., ...) into sub-point chunks.
+
+        Each direct-child <table> of the annex div whose first <td> matches
+        `^\\d+\\.$` becomes one sub-point. Title = first heading line of the
+        body (up to first colon/period); text = full body including nested
+        (a)(b)(c) items.
+
+        chunk_id rule (D5): annex-{roman_lower}-{N}
+        """
+        chunks: list[LegalChunk] = []
+        roman_lower = annex_num.lower()
+        for table in anx_el.find_all("table", recursive=False):
+            first_row = table.find("tr")
+            if not first_row:
+                continue
+            tds = first_row.find_all("td", recursive=False)
+            if len(tds) < 2:
+                continue
+            num_text = _clean(tds[0].get_text()).strip()
+            m = re.match(r"^(\d+)\.$", num_text)
+            if not m:
+                continue
+            sub_num = int(m.group(1))
+            body_text = _clean(tds[1].get_text())
+            if not body_text:
+                continue
+            heading_match = re.match(r"^(.+?)[：:.]", body_text)
+            heading = heading_match.group(1).strip() if heading_match else body_text[:120].strip()
+            sub_id = f"annex-{roman_lower}-{sub_num}"
+            chunks.append(
+                LegalChunk(
+                    metadata=LegalChunkMetadata(
+                        chunk_id=sub_id,
+                        parent_id=annex_id,
+                        title=heading,
+                        level="annex_subpoint",
+                    ),
+                    text=body_text,
+                    references=_extract_references(body_text),
+                    actors=_extract_actors(body_text),
+                    concepts=_extract_concepts(body_text),
+                )
+            )
+        return chunks
+
     def _table_list_chunks(
         self, art_el: BeautifulSoup, article_id: str, chapter_id: str
     ) -> list[LegalChunk]:
@@ -389,6 +448,7 @@ class EUAIActIngestionPipeline:
                     concepts=_extract_concepts(anx_text),
                 )
             )
+            chunks.extend(self._annex_subpoint_chunks(anx_el, chunk_id, anx_num))
 
         self.chunks = chunks
         return chunks
@@ -595,11 +655,30 @@ class EUAIActIngestionPipeline:
 
                     elif lvl == "annex":
                         await tx.run(
-                            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text",
+                            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text, n.parent_id = null",
                             id=chunk.metadata.chunk_id,
                             title=chunk.metadata.title,
                             text=chunk.text[:4000],
                         )
+
+                    elif lvl == "annex_subpoint":
+                        await tx.run(
+                            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text, n.parent_id = $parent_id",
+                            id=chunk.metadata.chunk_id,
+                            title=chunk.metadata.title,
+                            text=chunk.text[:4000],
+                            parent_id=chunk.metadata.parent_id,
+                        )
+                        if chunk.metadata.parent_id:
+                            await tx.run(
+                                """
+                                MATCH (parent:Annex {id: $parent_id}), (child:Annex {id: $child_id})
+                                MERGE (parent)-[:CONTAINS]->(child)
+                                """,
+                                parent_id=chunk.metadata.parent_id,
+                                child_id=chunk.metadata.chunk_id,
+                            )
+                            edges += 1
 
                 await tx.commit()
 
