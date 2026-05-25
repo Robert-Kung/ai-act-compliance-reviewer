@@ -2,36 +2,36 @@
   "_comment": "Maps each risk_domain to the Qdrant/Neo4j node_id values that MUST be retrieved for a complete audit. If these are missing after retrieval, FALLBACK_QUERIES fires. Node IDs must match those used during ingestion.",
   "required_articles": {
     "biometrics": {
-      "node_ids": ["art-5", "art-10", "art-13", "annex-iii-1"],
-      "rationale": "Art 5 prohibited biometric uses, Art 10 data governance for biometric training data, Art 13 transparency for deployed systems, Annex III point 1 scope definition"
+      "node_ids": ["art-5", "art-10", "art-13", "annex-III"],
+      "rationale": "Art 5 prohibited biometric uses, Art 10 data governance for biometric training data, Art 13 transparency for deployed systems, Annex III scope definition"
     },
     "critical_infrastructure": {
-      "node_ids": ["art-9", "art-13", "art-14", "art-15", "annex-iii-2"],
-      "rationale": "Art 9 risk management, Art 13-15 transparency/human oversight/accuracy, Annex III point 2 scope"
+      "node_ids": ["art-9", "art-13", "art-14", "art-15", "annex-III"],
+      "rationale": "Art 9 risk management, Art 13-15 transparency/human oversight/accuracy, Annex III scope"
     },
     "education": {
-      "node_ids": ["art-13", "art-14", "art-15", "annex-iii-3"],
-      "rationale": "Art 13 transparency to affected persons, Art 14 human oversight, Art 15 accuracy, Annex III point 3 scope"
+      "node_ids": ["art-13", "art-14", "art-15", "annex-III"],
+      "rationale": "Art 13 transparency to affected persons, Art 14 human oversight, Art 15 accuracy, Annex III scope"
     },
     "employment": {
-      "node_ids": ["art-13", "art-14", "art-22", "annex-iii-4"],
-      "rationale": "Art 13 transparency to workers, Art 14 human oversight, Art 22 GDPR automated decisions (employment context), Annex III point 4 scope"
+      "node_ids": ["art-13", "art-14", "art-22", "annex-III"],
+      "rationale": "Art 13 transparency to workers, Art 14 human oversight, Art 22 GDPR automated decisions (employment context), Annex III scope"
     },
     "essential_services": {
-      "node_ids": ["art-13", "art-14", "art-15", "annex-iii-5"],
-      "rationale": "Art 13 transparency for affected persons, Art 14 human oversight, Art 15 accuracy, Annex III point 5 scope"
+      "node_ids": ["art-13", "art-14", "art-15", "annex-III"],
+      "rationale": "Art 13 transparency for affected persons, Art 14 human oversight, Art 15 accuracy, Annex III scope"
     },
     "law_enforcement": {
-      "node_ids": ["art-5", "art-9", "art-13", "art-14", "annex-iii-6"],
-      "rationale": "Art 5 prohibited practices check, Art 9 risk management, Art 13-14 transparency/oversight, Annex III point 6 scope"
+      "node_ids": ["art-5", "art-9", "art-13", "art-14", "annex-III"],
+      "rationale": "Art 5 prohibited practices check, Art 9 risk management, Art 13-14 transparency/oversight, Annex III scope"
     },
     "migration_border": {
-      "node_ids": ["art-5", "art-13", "art-14", "annex-iii-7"],
-      "rationale": "Art 5 prohibition check (real-time biometric in public spaces), Art 13-14 transparency/oversight, Annex III point 7 scope"
+      "node_ids": ["art-5", "art-13", "art-14", "annex-III"],
+      "rationale": "Art 5 prohibition check (real-time biometric in public spaces), Art 13-14 transparency/oversight, Annex III scope"
     },
     "justice_democracy": {
-      "node_ids": ["art-13", "art-14", "art-22", "annex-iii-8"],
-      "rationale": "Art 13-14 transparency/oversight, Art 22 GDPR automated decisions in judicial context, Annex III point 8 scope"
+      "node_ids": ["art-13", "art-14", "art-22", "annex-III"],
+      "rationale": "Art 13-14 transparency/oversight, Art 22 GDPR automated decisions in judicial context, Annex III scope"
     },
     "general_purpose": {
       "node_ids": [],
@@ -46,13 +46,6 @@
     "art-14": "Article 14 human oversight high-risk AI system",
     "art-15": "Article 15 accuracy robustness cybersecurity high-risk AI",
     "art-22": "Article 22 automated individual decision-making profiling GDPR prohibition",
-    "annex-iii-1": "Annex III point 1 biometric identification categorisation high-risk",
-    "annex-iii-2": "Annex III point 2 critical infrastructure safety component AI",
-    "annex-iii-3": "Annex III point 3 education vocational training high-risk AI",
-    "annex-iii-4": "Annex III point 4 employment recruitment workers management AI system",
-    "annex-iii-5": "Annex III point 5 essential services creditworthiness insurance benefits",
-    "annex-iii-6": "Annex III point 6 law enforcement risk assessment crime prediction AI",
-    "annex-iii-7": "Annex III point 7 migration asylum border control AI",
-    "annex-iii-8": "Annex III point 8 administration of justice democratic processes AI"
+    "annex-III": "Annex III high-risk AI systems biometric identification critical infrastructure education employment essential services law enforcement migration border justice democracy scope"
   }
 }
