@@ -14,7 +14,35 @@ Relationship types:
 
 from __future__ import annotations
 
+import structlog
+
 from app.config import get_settings
+
+_log = structlog.get_logger(__name__)
+
+
+def _check_surrogates(**props: str | None) -> None:
+    """Reject any string property containing surrogate codepoints (0xD800-0xDFFF).
+
+    Surrogates leak in when bytes are decoded with `errors='surrogateescape'`
+    upstream. Writing them to Neo4j produces silently corrupted UTF-8 and
+    breaks downstream readers, so we raise loudly instead.
+    """
+    for name, value in props.items():
+        if value is None:
+            continue
+        for ch in value:
+            cp = ord(ch)
+            if 0xD800 <= cp <= 0xDFFF:
+                _log.error(
+                    "surrogate_escape_detected",
+                    property=name,
+                    codepoint=f"U+{cp:04X}",
+                )
+                raise ValueError(
+                    f"surrogate codepoint U+{cp:04X} in property '{name}'; "
+                    "refusing to write to Neo4j"
+                )
 
 
 class GraphStore:
@@ -76,6 +104,7 @@ async def ensure_schema() -> None:
 # ── Node upserts ──────────────────────────────────────────────────────────────
 
 async def upsert_chapter(chapter_id: str, title: str) -> None:
+    _check_surrogates(chapter_id=chapter_id, title=title)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -85,6 +114,7 @@ async def upsert_chapter(chapter_id: str, title: str) -> None:
 
 
 async def upsert_article(article_id: str, title: str, text: str) -> None:
+    _check_surrogates(article_id=article_id, title=title, text=text)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -94,6 +124,7 @@ async def upsert_article(article_id: str, title: str, text: str) -> None:
 
 
 async def upsert_paragraph(paragraph_id: str, article_id: str, text: str) -> None:
+    _check_surrogates(paragraph_id=paragraph_id, article_id=article_id, text=text)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -103,6 +134,7 @@ async def upsert_paragraph(paragraph_id: str, article_id: str, text: str) -> Non
 
 
 async def upsert_concept(name: str) -> None:
+    _check_surrogates(name=name)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -112,6 +144,7 @@ async def upsert_concept(name: str) -> None:
 
 
 async def upsert_actor(name: str) -> None:
+    _check_surrogates(name=name)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -121,6 +154,7 @@ async def upsert_actor(name: str) -> None:
 
 
 async def upsert_definition(def_id: str, term: str, meaning: str, article_id: str) -> None:
+    _check_surrogates(def_id=def_id, term=term, meaning=meaning, article_id=article_id)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
@@ -129,12 +163,13 @@ async def upsert_definition(def_id: str, term: str, meaning: str, article_id: st
         )
 
 
-async def upsert_annex(annex_id: str, title: str, text: str) -> None:
+async def upsert_annex(annex_id: str, title: str, text: str, parent_id: str | None = None) -> None:
+    _check_surrogates(annex_id=annex_id, title=title, text=text, parent_id=parent_id)
     driver = GraphStore().driver
     async with driver.session() as session:
         await session.run(
-            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text",
-            id=annex_id, title=title, text=text[:4000],
+            "MERGE (n:Annex {id: $id}) SET n.title = $title, n.text = $text, n.parent_id = $parent_id",
+            id=annex_id, title=title, text=text[:4000], parent_id=parent_id,
         )
 
 
