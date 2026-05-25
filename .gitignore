@@ -28,3 +28,7 @@ neo4j_data/
 qdrant_data/
 postgres_data/
 backend/.venv/
+
+# Claude Code local config + agent worktrees
+.claude/settings.json
+.claude/worktrees/
