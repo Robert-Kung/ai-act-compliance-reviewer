@@ -1,0 +1,768 @@
+{
+  "_meta": {
+    "version": "1.0.0-draft",
+    "schema_version": 1,
+    "source": "EU AI Act (Regulation 2024/1689), OJ:L_202401689",
+    "created": "2026-05-25",
+    "change": "rag-data-and-graph-alignment",
+    "description": "Per-article × per-actor obligation matrix. Each entry is an atomic obligation a compliance auditor can check against a system description. LLM-drafted v0 — every entry MUST be human-verified against EU AI Act source text.",
+    "actor_enum": ["provider", "deployer", "user", "authority"],
+    "category_enum": [
+      "risk_management",
+      "data_governance",
+      "technical_documentation",
+      "record_keeping",
+      "transparency",
+      "human_oversight",
+      "accuracy_robustness",
+      "quality_management",
+      "conformity_assessment",
+      "post_market_monitoring",
+      "incident_reporting",
+      "registration",
+      "deployment_use",
+      "fria",
+      "gpai",
+      "prohibition",
+      "right_to_explanation",
+      "cooperation_with_authority",
+      "general"
+    ],
+    "needs_human_review": true,
+    "all_entries_flagged_for_review": true,
+    "coverage_report": {
+      "articles_covered": 28,
+      "entries_total": 74,
+      "articles_intentionally_skipped": ["art-102"],
+      "skip_rationale": "Article 102 is a delegation-procedure article without compliance obligations for providers/deployers. Listed in tasks.md 2.2.1 likely as a placeholder; omitted by design.",
+      "by_article": {
+        "art-5":   {"provider": 1, "deployer": 1, "user": 0, "authority": 1, "total": 3},
+        "art-6":   {"provider": 2, "deployer": 1, "user": 0, "authority": 0, "total": 3},
+        "art-9":   {"provider": 2, "deployer": 0, "user": 0, "authority": 0, "total": 2},
+        "art-10":  {"provider": 2, "deployer": 0, "user": 0, "authority": 0, "total": 2},
+        "art-11":  {"provider": 2, "deployer": 0, "user": 0, "authority": 1, "total": 3},
+        "art-12":  {"provider": 2, "deployer": 1, "user": 0, "authority": 0, "total": 3},
+        "art-13":  {"provider": 2, "deployer": 1, "user": 0, "authority": 0, "total": 3},
+        "art-14":  {"provider": 1, "deployer": 2, "user": 0, "authority": 0, "total": 3},
+        "art-15":  {"provider": 2, "deployer": 0, "user": 0, "authority": 0, "total": 2},
+        "art-16":  {"provider": 3, "deployer": 0, "user": 0, "authority": 0, "total": 3},
+        "art-22":  {"provider": 1, "deployer": 0, "user": 0, "authority": 1, "total": 2},
+        "art-26":  {"provider": 0, "deployer": 4, "user": 0, "authority": 0, "total": 4},
+        "art-27":  {"provider": 0, "deployer": 3, "user": 0, "authority": 1, "total": 4},
+        "art-29":  {"provider": 1, "deployer": 0, "user": 0, "authority": 1, "total": 2},
+        "art-30":  {"provider": 0, "deployer": 0, "user": 0, "authority": 2, "total": 2},
+        "art-50":  {"provider": 2, "deployer": 2, "user": 1, "authority": 0, "total": 5},
+        "art-52":  {"provider": 2, "deployer": 0, "user": 0, "authority": 1, "total": 3},
+        "art-53":  {"provider": 3, "deployer": 0, "user": 0, "authority": 0, "total": 3},
+        "art-60":  {"provider": 2, "deployer": 1, "user": 0, "authority": 1, "total": 4},
+        "art-61":  {"provider": 1, "deployer": 0, "user": 1, "authority": 0, "total": 2},
+        "art-62":  {"provider": 1, "deployer": 0, "user": 0, "authority": 1, "total": 2},
+        "art-63":  {"provider": 1, "deployer": 0, "user": 0, "authority": 0, "total": 1},
+        "art-71":  {"provider": 1, "deployer": 1, "user": 0, "authority": 1, "total": 3},
+        "art-72":  {"provider": 2, "deployer": 0, "user": 0, "authority": 0, "total": 2},
+        "art-79":  {"provider": 2, "deployer": 1, "user": 0, "authority": 1, "total": 4},
+        "art-86":  {"provider": 0, "deployer": 1, "user": 1, "authority": 0, "total": 2},
+        "art-100": {"provider": 0, "deployer": 0, "user": 0, "authority": 1, "total": 1},
+        "art-102": {"provider": 0, "deployer": 0, "user": 0, "authority": 0, "total": 0},
+        "art-113": {"provider": 0, "deployer": 0, "user": 0, "authority": 1, "total": 1}
+      },
+      "actor_coverage_percent_by_article": "Computed at load time by metadata_store. Target: each article has at least 1 entry for the actor(s) responsible per the article's scope. 'applicable: false' explicitly marks (article, actor) pairs that do not generate an obligation."
+    }
+  },
+  "entries": [
+    {
+      "id": "art-5-provider-1",
+      "article_id": "art-5",
+      "actor": "provider",
+      "summary": "Do not place on the market, put into service, or use any AI system that falls under the prohibited practices in Article 5(1)(a)-(h) (subliminal/manipulative techniques, exploitation of vulnerabilities, social scoring, predictive policing by profiling, untargeted scraping of facial images, emotion recognition in workplace/education, biometric categorisation by sensitive attributes, real-time RBI in public spaces).",
+      "source_paragraph": "Article 5(1)",
+      "category": "prohibition",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-5-deployer-1",
+      "article_id": "art-5",
+      "actor": "deployer",
+      "summary": "Do not deploy or use any AI system whose use falls within the prohibited practices listed in Article 5(1). Deployers of real-time RBI in publicly accessible spaces for law enforcement must comply with the strict authorisation, scope, and FRIA conditions of Article 5(2)-(7).",
+      "source_paragraph": "Article 5(1)-(7)",
+      "category": "prohibition",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-5-authority-1",
+      "article_id": "art-5",
+      "actor": "authority",
+      "summary": "Member State authorities supervise compliance with the prohibitions and authorise / refuse use of real-time RBI by law enforcement under Article 5(3). Each use of RBI must be notified to the relevant market surveillance authority and DPA per Article 5(4).",
+      "source_paragraph": "Article 5(3)-(6)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-6-provider-1",
+      "article_id": "art-6",
+      "actor": "provider",
+      "summary": "Classify AI systems used as safety components of products covered by Annex I, or that are themselves such products, as high-risk when third-party conformity assessment is required.",
+      "source_paragraph": "Article 6(1)",
+      "category": "conformity_assessment",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-6-provider-2",
+      "article_id": "art-6",
+      "actor": "provider",
+      "summary": "Classify AI systems used in the areas listed in Annex III as high-risk, unless the provider has documented and registered an Article 6(3) derogation showing the system does not pose significant risk to health/safety/fundamental rights.",
+      "source_paragraph": "Article 6(2)-(4)",
+      "category": "conformity_assessment",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-6-deployer-1",
+      "article_id": "art-6",
+      "actor": "deployer",
+      "summary": "If the deployer substantially modifies a high-risk AI system or puts it on the market under its own name/trademark, it assumes provider obligations under Article 25.",
+      "source_paragraph": "Article 6 (cross-ref Article 25)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-9-provider-1",
+      "article_id": "art-9",
+      "actor": "provider",
+      "summary": "Establish, implement, document and maintain a risk management system as a continuous iterative process throughout the entire lifecycle of the high-risk AI system, with identification/analysis/estimation/evaluation of risks and adoption of risk-management measures.",
+      "source_paragraph": "Article 9(1)-(5)",
+      "category": "risk_management",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-9-provider-2",
+      "article_id": "art-9",
+      "actor": "provider",
+      "summary": "Test the high-risk AI system to identify the most appropriate risk-management measures, ensure residual risks are acceptable, and (where applicable) take into account specific risks to persons under 18 and other vulnerable groups.",
+      "source_paragraph": "Article 9(6)-(9)",
+      "category": "risk_management",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-10-provider-1",
+      "article_id": "art-10",
+      "actor": "provider",
+      "summary": "Use training, validation and testing data sets that meet quality criteria in Article 10(2)-(5): relevant, sufficiently representative, free of errors, complete; appropriate statistical properties; consideration of context-specific characteristics.",
+      "source_paragraph": "Article 10(2)-(5)",
+      "category": "data_governance",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-10-provider-2",
+      "article_id": "art-10",
+      "actor": "provider",
+      "summary": "Detect, prevent, and mitigate biases in datasets that could lead to discrimination prohibited under Union law; where strictly necessary, process special-categories personal data for bias detection subject to Article 10(5) safeguards.",
+      "source_paragraph": "Article 10(2)(f)-(g), 10(5)",
+      "category": "data_governance",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-11-provider-1",
+      "article_id": "art-11",
+      "actor": "provider",
+      "summary": "Draw up technical documentation before placing the system on the market or putting it into service, demonstrating compliance with Section 2 requirements; documentation must contain the elements in Annex IV at minimum.",
+      "source_paragraph": "Article 11(1)",
+      "category": "technical_documentation",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-11-provider-2",
+      "article_id": "art-11",
+      "actor": "provider",
+      "summary": "Keep technical documentation up to date throughout the AI system lifecycle and make it available to national competent authorities upon reasoned request.",
+      "source_paragraph": "Article 11(2)-(3)",
+      "category": "technical_documentation",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-11-authority-1",
+      "article_id": "art-11",
+      "actor": "authority",
+      "summary": "National competent authorities may request the provider's technical documentation and (where confidentiality protections apply) verify compliance.",
+      "source_paragraph": "Article 11(3)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-12-provider-1",
+      "article_id": "art-12",
+      "actor": "provider",
+      "summary": "Design the high-risk AI system to allow automatic recording of events (logs) over the system's lifetime, sufficient to ensure traceability appropriate to the intended purpose.",
+      "source_paragraph": "Article 12(1)-(2)",
+      "category": "record_keeping",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-12-provider-2",
+      "article_id": "art-12",
+      "actor": "provider",
+      "summary": "For remote biometric identification systems, logging must at minimum cover the period of each use, the reference database against which input data was checked, the input data leading to a match, and identification of the natural persons involved in result verification.",
+      "source_paragraph": "Article 12(3)",
+      "category": "record_keeping",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-12-deployer-1",
+      "article_id": "art-12",
+      "actor": "deployer",
+      "summary": "Keep logs automatically generated by the high-risk AI system for at least six months (unless otherwise required by Union/national law), per Article 26(6).",
+      "source_paragraph": "Article 12 (cross-ref Article 26(6))",
+      "category": "record_keeping",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-13-provider-1",
+      "article_id": "art-13",
+      "actor": "provider",
+      "summary": "Design and develop high-risk AI systems so their operation is sufficiently transparent to enable deployers to interpret and use the system's output appropriately.",
+      "source_paragraph": "Article 13(1)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-13-provider-2",
+      "article_id": "art-13",
+      "actor": "provider",
+      "summary": "Accompany the high-risk AI system with concise, complete, correct and clear instructions for use including: provider identity, system characteristics/capabilities/limits, intended purpose, accuracy/robustness/cybersecurity metrics, foreseeable misuse, human-oversight measures, hardware/computational resources, and expected lifetime + maintenance.",
+      "source_paragraph": "Article 13(2)-(3)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-13-deployer-1",
+      "article_id": "art-13",
+      "actor": "deployer",
+      "summary": "Use the instructions for use provided under Article 13 and operate the system in line with them; raise non-conformity issues with the provider per Article 26.",
+      "source_paragraph": "Article 13 (cross-ref Article 26)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-14-provider-1",
+      "article_id": "art-14",
+      "actor": "provider",
+      "summary": "Design the high-risk AI system so it can be effectively overseen by natural persons during its period of use, including built-in tools where appropriate (e.g., stop-button, override, awareness of automation bias).",
+      "source_paragraph": "Article 14(1)-(4)",
+      "category": "human_oversight",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-14-deployer-1",
+      "article_id": "art-14",
+      "actor": "deployer",
+      "summary": "Assign human oversight to natural persons who have the necessary competence, training, authority and support to fulfil their oversight role per Article 26(2).",
+      "source_paragraph": "Article 14 (cross-ref Article 26(2))",
+      "category": "human_oversight",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-14-deployer-2",
+      "article_id": "art-14",
+      "actor": "deployer",
+      "summary": "For remote biometric identification systems, ensure no action or decision is taken on the basis of the system's output unless verified and confirmed by at least two natural persons with the necessary competence (Article 14(5)).",
+      "source_paragraph": "Article 14(5)",
+      "category": "human_oversight",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-15-provider-1",
+      "article_id": "art-15",
+      "actor": "provider",
+      "summary": "Design and develop the high-risk AI system to achieve an appropriate level of accuracy, robustness and cybersecurity, and to perform consistently in those respects throughout its lifecycle. Declare accuracy metrics in the instructions for use.",
+      "source_paragraph": "Article 15(1)-(3)",
+      "category": "accuracy_robustness",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-15-provider-2",
+      "article_id": "art-15",
+      "actor": "provider",
+      "summary": "Make the high-risk AI system resilient against errors, faults, inconsistencies and attempts by unauthorised third parties to alter use/output/performance by exploiting vulnerabilities; address feedback loops in systems that continue to learn after market placement.",
+      "source_paragraph": "Article 15(4)-(5)",
+      "category": "accuracy_robustness",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-16-provider-1",
+      "article_id": "art-16",
+      "actor": "provider",
+      "summary": "Comply with all the requirements set out in Articles 8-15 for high-risk AI systems, indicate name/registered trade name and contact address on the system or its packaging/accompanying documentation, and put in place a quality management system per Article 17.",
+      "source_paragraph": "Article 16(a)-(d)",
+      "category": "general",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-16-provider-2",
+      "article_id": "art-16",
+      "actor": "provider",
+      "summary": "Keep automatically-generated logs (Article 19), undergo conformity assessment (Article 43), draw up an EU declaration of conformity (Article 47), affix CE marking (Article 48), and register the system in the EU database (Article 49).",
+      "source_paragraph": "Article 16(e)-(i)",
+      "category": "conformity_assessment",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-16-provider-3",
+      "article_id": "art-16",
+      "actor": "provider",
+      "summary": "Take corrective action (Article 20), inform national competent authorities of non-compliance, cooperate with authorities (Article 21), and demonstrate compliance on reasoned request.",
+      "source_paragraph": "Article 16(j)-(l)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-22-provider-1",
+      "article_id": "art-22",
+      "actor": "provider",
+      "summary": "Providers established outside the Union must appoint, prior to making their high-risk AI system available on the Union market, an authorised representative established in the Union by written mandate covering the tasks listed in Article 22(3).",
+      "source_paragraph": "Article 22(1)-(3)",
+      "category": "general",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-22-authority-1",
+      "article_id": "art-22",
+      "actor": "authority",
+      "summary": "Market surveillance authorities may contact the authorised representative as the primary point for compliance enquiries and verify the mandate documentation.",
+      "source_paragraph": "Article 22(3)-(4)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-26-deployer-1",
+      "article_id": "art-26",
+      "actor": "deployer",
+      "summary": "Take appropriate technical and organisational measures to ensure the high-risk AI system is used in accordance with the instructions for use accompanying the system.",
+      "source_paragraph": "Article 26(1)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-26-deployer-2",
+      "article_id": "art-26",
+      "actor": "deployer",
+      "summary": "Assign human oversight to natural persons with the necessary competence, training, authority and support; ensure input data is relevant and sufficiently representative for the intended purpose.",
+      "source_paragraph": "Article 26(2)-(4)",
+      "category": "human_oversight",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-26-deployer-3",
+      "article_id": "art-26",
+      "actor": "deployer",
+      "summary": "Monitor the operation of the high-risk AI system, inform the provider/distributor and the relevant market surveillance authority of any serious incident or identified risk per Article 26(5) + Article 79.",
+      "source_paragraph": "Article 26(5)",
+      "category": "post_market_monitoring",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-26-deployer-4",
+      "article_id": "art-26",
+      "actor": "deployer",
+      "summary": "Inform affected workers and their representatives before putting into service or use a high-risk AI system at the workplace; inform natural persons subject to high-risk AI system use of that fact where required by Article 26(11).",
+      "source_paragraph": "Article 26(7), 26(11)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-27-deployer-1",
+      "article_id": "art-27",
+      "actor": "deployer",
+      "summary": "Public-body deployers and private deployers providing public services, as well as deployers of high-risk AI systems referred to in Annex III points 5(b) and 5(c) (creditworthiness, life/health insurance), must perform a fundamental rights impact assessment (FRIA) prior to first use.",
+      "source_paragraph": "Article 27(1)",
+      "category": "fria",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-27-deployer-2",
+      "article_id": "art-27",
+      "actor": "deployer",
+      "summary": "The FRIA shall describe: deployer's processes, intended period and frequency of use, categories of natural persons/groups likely affected, specific risks of harm to those groups, human-oversight measures, and measures to be taken if risks materialise.",
+      "source_paragraph": "Article 27(1)(a)-(f)",
+      "category": "fria",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-27-deployer-3",
+      "article_id": "art-27",
+      "actor": "deployer",
+      "summary": "Notify the market surveillance authority of the FRIA results using the template provided by the AI Office (Article 27(5)), and update the FRIA when any of its underlying elements change.",
+      "source_paragraph": "Article 27(2)-(5)",
+      "category": "fria",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-27-authority-1",
+      "article_id": "art-27",
+      "actor": "authority",
+      "summary": "The AI Office develops a template for the FRIA notification; market surveillance authorities receive FRIA notifications and may act on identified risks under the market surveillance framework.",
+      "source_paragraph": "Article 27(5)-(6)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-29-provider-1",
+      "article_id": "art-29",
+      "actor": "provider",
+      "summary": "Providers of high-risk AI systems listed in Annex III (with exception for law enforcement / migration / border control / justice) must register themselves and their systems in the EU database referred to in Article 71 before placing on the market or putting into service.",
+      "source_paragraph": "Article 49(1) (cross-referenced from Article 29)",
+      "category": "registration",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-29-authority-1",
+      "article_id": "art-29",
+      "actor": "authority",
+      "summary": "Competent authorities verify registration in the EU database and may use it for market surveillance purposes.",
+      "source_paragraph": "Article 29 / 71",
+      "category": "registration",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-30-authority-1",
+      "article_id": "art-30",
+      "actor": "authority",
+      "summary": "Each Member State shall designate or establish at least one notifying authority responsible for setting up and carrying out the procedures necessary for the assessment, designation, notification and monitoring of conformity assessment bodies.",
+      "source_paragraph": "Article 30(1)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-30-authority-2",
+      "article_id": "art-30",
+      "actor": "authority",
+      "summary": "Notifying authorities shall be organised and operate so as to safeguard objectivity and impartiality and avoid conflicts of interest with notified bodies.",
+      "source_paragraph": "Article 30(2)-(8)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-50-provider-1",
+      "article_id": "art-50",
+      "actor": "provider",
+      "summary": "Providers of AI systems intended to interact directly with natural persons must design the system so that affected persons are informed they are interacting with an AI system, unless this is obvious from the context.",
+      "source_paragraph": "Article 50(1)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-50-provider-2",
+      "article_id": "art-50",
+      "actor": "provider",
+      "summary": "Providers of AI systems generating synthetic audio, image, video or text content must ensure outputs are marked in a machine-readable format and detectable as artificially generated or manipulated.",
+      "source_paragraph": "Article 50(2)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-50-deployer-1",
+      "article_id": "art-50",
+      "actor": "deployer",
+      "summary": "Deployers of emotion-recognition systems or biometric-categorisation systems shall inform natural persons exposed to them of the operation of the system, and process personal data in line with Regulations (EU) 2016/679 and 2018/1725 and Directive (EU) 2016/680.",
+      "source_paragraph": "Article 50(3)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-50-deployer-2",
+      "article_id": "art-50",
+      "actor": "deployer",
+      "summary": "Deployers of AI systems generating or manipulating image/audio/video content constituting a deep fake shall disclose that the content has been artificially generated or manipulated.",
+      "source_paragraph": "Article 50(4)",
+      "category": "transparency",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-50-user-1",
+      "article_id": "art-50",
+      "actor": "user",
+      "summary": "End users / natural persons exposed to AI systems benefit from disclosure obligations under Article 50 but bear no direct obligation themselves. (informational; mark as not_obligation for auditor.)",
+      "source_paragraph": "Article 50",
+      "category": "general",
+      "applicable": false,
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-52-provider-1",
+      "article_id": "art-52",
+      "actor": "provider",
+      "summary": "Providers of general-purpose AI models presumed to present systemic risk (Article 51) must notify the European Commission within two weeks of meeting the threshold and may rebut the presumption.",
+      "source_paragraph": "Article 52(1)-(2)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-52-provider-2",
+      "article_id": "art-52",
+      "actor": "provider",
+      "summary": "The Commission publishes and keeps up to date the list of GPAI models with systemic risk; providers may request reassessment after six months if circumstances have changed.",
+      "source_paragraph": "Article 52(3)-(6)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-52-authority-1",
+      "article_id": "art-52",
+      "actor": "authority",
+      "summary": "The Commission designates GPAI models as having systemic risk ex officio or upon Scientific Panel qualified alert, and maintains the public list.",
+      "source_paragraph": "Article 52(4)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-53-provider-1",
+      "article_id": "art-53",
+      "actor": "provider",
+      "summary": "Providers of general-purpose AI models must draw up and keep up to date technical documentation of the model, including the elements set out in Annex XI, and provide it on request to the AI Office and national competent authorities.",
+      "source_paragraph": "Article 53(1)(a)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-53-provider-2",
+      "article_id": "art-53",
+      "actor": "provider",
+      "summary": "Providers of general-purpose AI models must make available to downstream AI system providers information enabling them to understand model capabilities and limitations and to comply with their own obligations, containing at minimum the elements in Annex XII.",
+      "source_paragraph": "Article 53(1)(b)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-53-provider-3",
+      "article_id": "art-53",
+      "actor": "provider",
+      "summary": "Providers of general-purpose AI models must put in place a policy to comply with Union copyright law (notably reservations expressed under Directive (EU) 2019/790 Article 4(3)) and publish a sufficiently detailed summary of the training-data content using an AI-Office template.",
+      "source_paragraph": "Article 53(1)(c)-(d)",
+      "category": "gpai",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-60-provider-1",
+      "article_id": "art-60",
+      "actor": "provider",
+      "summary": "Providers wishing to test high-risk AI systems in real-world conditions outside an AI regulatory sandbox must register the testing plan with the relevant market surveillance authority and comply with the safeguards in Article 60(2)-(9).",
+      "source_paragraph": "Article 60(1)-(9)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-60-provider-2",
+      "article_id": "art-60",
+      "actor": "provider",
+      "summary": "Testing in real-world conditions shall not exceed six months (extendable once) and shall stop immediately upon any serious incident; the provider must take corrective actions and inform authorities.",
+      "source_paragraph": "Article 60(4), 60(7)-(9)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-60-deployer-1",
+      "article_id": "art-60",
+      "actor": "deployer",
+      "summary": "Prospective deployers participating in real-world testing must support the provider's compliance with Article 60(4) safeguards including informed consent of test subjects per Article 61.",
+      "source_paragraph": "Article 60(4)(j)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-60-authority-1",
+      "article_id": "art-60",
+      "actor": "authority",
+      "summary": "Market surveillance authorities receive testing plan registrations, may inspect testing operations, and may suspend testing when serious incidents occur.",
+      "source_paragraph": "Article 60(1), 60(9)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-61-provider-1",
+      "article_id": "art-61",
+      "actor": "provider",
+      "summary": "Provider conducting real-world testing must obtain freely-given informed consent from each subject prior to participation, signed and dated, with all elements listed in Article 61(1)(a)-(g) including right to withdraw.",
+      "source_paragraph": "Article 61(1)-(3)",
+      "category": "deployment_use",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-61-user-1",
+      "article_id": "art-61",
+      "actor": "user",
+      "summary": "Subjects of real-world testing have the right to receive Article 13-style information, withdraw consent at any time without detriment, and request the deletion of their personal data.",
+      "source_paragraph": "Article 61(3)",
+      "category": "right_to_explanation",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-62-provider-1",
+      "article_id": "art-62",
+      "actor": "provider",
+      "summary": "SMEs and start-ups providing high-risk AI systems benefit from priority access to AI regulatory sandboxes and from simplified technical documentation under Article 11(1) subparagraph 2.",
+      "source_paragraph": "Article 62(1)-(3)",
+      "category": "general",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-62-authority-1",
+      "article_id": "art-62",
+      "actor": "authority",
+      "summary": "Member State authorities shall provide SMEs and start-ups with priority sandbox access, awareness-raising activities, dedicated communication channels, and reduced conformity-assessment fees proportionate to size and market share.",
+      "source_paragraph": "Article 62(1)-(2)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-63-provider-1",
+      "article_id": "art-63",
+      "actor": "provider",
+      "summary": "Microenterprises (Recommendation 2003/361/EC) providing high-risk AI systems may comply with certain elements of the quality management system in Article 17 in a simplified manner, subject to Commission guidelines.",
+      "source_paragraph": "Article 63(1)-(2)",
+      "category": "quality_management",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-71-provider-1",
+      "article_id": "art-71",
+      "actor": "provider",
+      "summary": "Providers of high-risk AI systems listed in Annex III register themselves, their authorised representatives, and each high-risk AI system in the EU database before placing on the market or putting into service.",
+      "source_paragraph": "Article 71(1)-(3), Annex VIII",
+      "category": "registration",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-71-deployer-1",
+      "article_id": "art-71",
+      "actor": "deployer",
+      "summary": "Public-authority deployers of high-risk AI systems listed in Annex III register their use in the EU database (Article 49(3)+(4) for non-law-enforcement / non-migration cases).",
+      "source_paragraph": "Article 71 (cross-ref Article 49(3))",
+      "category": "registration",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-71-authority-1",
+      "article_id": "art-71",
+      "actor": "authority",
+      "summary": "The Commission, in collaboration with Member States, sets up and maintains the EU database; the AI Office acts as controller for the database under Article 71(5).",
+      "source_paragraph": "Article 71(4)-(6)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-72-provider-1",
+      "article_id": "art-72",
+      "actor": "provider",
+      "summary": "Establish and document a post-market monitoring system proportionate to the nature of the AI technologies and risks, to actively and systematically collect, document and analyse data on system performance throughout its lifetime.",
+      "source_paragraph": "Article 72(1)-(2)",
+      "category": "post_market_monitoring",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-72-provider-2",
+      "article_id": "art-72",
+      "actor": "provider",
+      "summary": "Base post-market monitoring on a documented plan that forms part of the technical documentation in Annex IV; the Commission adopts an implementing act laying down detailed provisions for the plan template.",
+      "source_paragraph": "Article 72(3)",
+      "category": "post_market_monitoring",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-79-provider-1",
+      "article_id": "art-79",
+      "actor": "provider",
+      "summary": "Providers of high-risk AI systems placed on the Union market shall report any serious incident to the market surveillance authorities of the Member States where the incident occurred, immediately after establishing a causal link or reasonable likelihood thereof and no later than 15 days after becoming aware.",
+      "source_paragraph": "Article 73(1)-(2)",
+      "category": "incident_reporting",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-79-provider-2",
+      "article_id": "art-79",
+      "actor": "provider",
+      "summary": "For incidents involving widespread infringement / disruption of critical infrastructure: report immediately and no later than two days; for death of a person: no later than ten days.",
+      "source_paragraph": "Article 73(3)-(4)",
+      "category": "incident_reporting",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-79-deployer-1",
+      "article_id": "art-79",
+      "actor": "deployer",
+      "summary": "Deployers who become aware of a serious incident must immediately inform the provider and then the importer/distributor and the relevant market surveillance authority per Article 26(5).",
+      "source_paragraph": "Article 79 (cross-ref Article 26(5))",
+      "category": "incident_reporting",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-79-authority-1",
+      "article_id": "art-79",
+      "actor": "authority",
+      "summary": "Market surveillance authorities take appropriate measures within seven days of receiving a serious-incident notification and notify the Commission and other Member States as required.",
+      "source_paragraph": "Article 73(5)-(11)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-86-deployer-1",
+      "article_id": "art-86",
+      "actor": "deployer",
+      "summary": "Deployers of high-risk AI systems referred to in Annex III (with exceptions for Annex III(2)) must, upon request from an affected person whose decision was based on the system output, provide clear and meaningful explanations of the role of the AI system in the decision-making procedure and the main elements of the decision taken.",
+      "source_paragraph": "Article 86(1)-(2)",
+      "category": "right_to_explanation",
+      "needs_human_review": true
+    },
+    {
+      "id": "art-86-user-1",
+      "article_id": "art-86",
+      "actor": "user",
+      "summary": "Affected natural persons subject to a decision taken by a deployer on the basis of a high-risk AI system have the right to obtain from the deployer clear and meaningful explanations of the role of the AI system in the decision-making procedure.",
+      "source_paragraph": "Article 86(1)",
+      "category": "right_to_explanation",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-100-authority-1",
+      "article_id": "art-100",
+      "actor": "authority",
+      "summary": "The European Data Protection Supervisor may impose administrative fines on Union institutions, bodies, offices and agencies for non-compliance, up to the amounts set in Article 100(2)-(4).",
+      "source_paragraph": "Article 100(1)-(5)",
+      "category": "cooperation_with_authority",
+      "needs_human_review": true
+    },
+
+    {
+      "id": "art-113-authority-1",
+      "article_id": "art-113",
+      "actor": "authority",
+      "summary": "Member States and the Commission apply the Regulation from 2 August 2026, with prohibitions (Chapter II) applicable from 2 February 2025, GPAI obligations from 2 August 2025, and high-risk Annex II systems from 2 August 2027.",
+      "source_paragraph": "Article 113(a)-(c)",
+      "category": "general",
+      "needs_human_review": true
+    }
+  ]
+}

@@ -1,0 +1,341 @@
+{
+  "_meta": {
+    "version": "2.0.0-draft",
+    "schema_version": 2,
+    "source": "EU AI Act (Regulation 2024/1689), OJ:L_202401689",
+    "supersedes": "legal_ontology.json (v1) — v1 retained as fallback per tasks.md 2.3.3",
+    "created": "2026-05-25",
+    "change": "rag-data-and-graph-alignment",
+    "description": "Structured technology -> legal vocabulary mapping. Each tech_term maps to legal_terms (for vector retrieval query expansion), applicable_articles (for rule layer), and annex_iii_subpoints (for high-risk classification). confidence is the drafter's subjective certainty 0..1.",
+    "annex_subpoint_note": "annex_iii_subpoints initial value ['annex-III'] until Lane A re-ingest splits Annex III. Use specific 'annex-iii-N' values once ingestion produces them.",
+    "needs_human_review": true
+  },
+  "tech_to_legal": [
+    {
+      "tech_term": "llm",
+      "legal_terms": ["general-purpose AI model", "GPAI", "foundation model", "general-purpose AI system"],
+      "applicable_articles": ["art-50", "art-51", "art-52", "art-53", "art-55"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "large_language_model",
+      "legal_terms": ["general-purpose AI model", "GPAI", "foundation model"],
+      "applicable_articles": ["art-51", "art-52", "art-53", "art-55"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "foundation_model",
+      "legal_terms": ["foundation model", "general-purpose AI model", "GPAI"],
+      "applicable_articles": ["art-3", "art-51", "art-52", "art-53"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "text_generation",
+      "legal_terms": ["synthetic content", "AI-generated content", "deepfake", "machine-generated text"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "image_generation",
+      "legal_terms": ["synthetic image", "deepfake", "AI-generated content", "watermarking obligation"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "audio_generation",
+      "legal_terms": ["synthetic audio", "AI-generated audio", "voice cloning", "deepfake"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "video_generation",
+      "legal_terms": ["synthetic video", "deepfake", "AI-generated video"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "emotion_detection",
+      "legal_terms": ["emotion recognition system", "biometric categorisation", "psychological state inference"],
+      "applicable_articles": ["art-3", "art-5", "art-26", "art-50"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "sentiment_analysis",
+      "legal_terms": ["emotion recognition", "psychological state inference", "biometric categorisation"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.6,
+      "review_note": "Pure text-based sentiment analysis arguably is NOT emotion recognition under Art 3(39) which is tied to biometric data. Verify scope.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "face_recognition",
+      "legal_terms": ["biometric identification", "remote biometric identification", "biometric categorisation"],
+      "applicable_articles": ["art-3", "art-5", "art-10", "art-12", "art-14", "art-26"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "facial_recognition",
+      "legal_terms": ["biometric identification system", "real-time remote biometric identification", "post-remote biometric identification"],
+      "applicable_articles": ["art-3", "art-5", "art-10", "art-12", "art-14", "art-26"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "biometric_identification",
+      "legal_terms": ["remote biometric identification", "real-time biometric identification", "post-remote biometric identification"],
+      "applicable_articles": ["art-3", "art-5", "art-10", "art-12", "art-14", "art-26"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "voice_agent",
+      "legal_terms": ["natural person interaction", "AI system intended to interact with natural persons", "chatbot disclosure"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "voice_recognition",
+      "legal_terms": ["natural person interaction", "AI system deployed to interact with humans"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.8,
+      "review_note": "Per legal_ontology v1 _voice_biometric_note: voice_recognition alone is NOT biometric identification unless paired with emotion_detection.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "speech_recognition",
+      "legal_terms": ["natural person interaction"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.8,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "asr",
+      "legal_terms": ["automatic speech recognition", "natural person interaction"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.8,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "chatbot",
+      "legal_terms": ["chatbot disclosure", "natural person interaction", "AI system intended to interact with natural persons"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "virtual_assistant",
+      "legal_terms": ["virtual assistant", "natural person interaction"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "recommendation_system",
+      "legal_terms": ["recommender system", "natural person interaction"],
+      "applicable_articles": ["art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.5,
+      "review_note": "Pure recommender systems are not high-risk unless deployed in an Annex III sector (e.g. credit, education). Article 50 transparency only applies if the system interacts with natural persons.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "employment_screening",
+      "legal_terms": ["recruitment management", "employment selection AI", "automated decision-making in employment"],
+      "applicable_articles": ["art-6", "art-9", "art-10", "art-13", "art-14", "art-15", "art-22", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "cv_screening",
+      "legal_terms": ["recruitment management", "employment selection AI"],
+      "applicable_articles": ["art-6", "art-9", "art-10", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "recruitment",
+      "legal_terms": ["recruitment management", "employment AI system"],
+      "applicable_articles": ["art-6", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "performance_evaluation",
+      "legal_terms": ["workers management AI", "automated performance assessment"],
+      "applicable_articles": ["art-6", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "credit_scoring",
+      "legal_terms": ["creditworthiness evaluation", "credit score establishment", "essential private service access"],
+      "applicable_articles": ["art-6", "art-9", "art-10", "art-13", "art-14", "art-26", "art-27", "art-86"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "insurance_pricing",
+      "legal_terms": ["insurance risk assessment", "life insurance pricing", "health insurance pricing"],
+      "applicable_articles": ["art-6", "art-9", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.9,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "fraud_detection",
+      "legal_terms": ["fraud detection", "financial fraud"],
+      "applicable_articles": ["art-9", "art-10", "art-15"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.5,
+      "review_note": "Per Annex III(5)(b) creditworthiness, fraud detection in financial services is explicitly EXCLUDED from high-risk classification. Confirm scope.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "predictive_policing",
+      "legal_terms": ["crime analytics prediction", "law enforcement AI", "profiling for crime detection"],
+      "applicable_articles": ["art-5", "art-6", "art-9", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "content_moderation",
+      "legal_terms": ["automated decision", "human oversight"],
+      "applicable_articles": ["art-13", "art-14", "art-50"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.5,
+      "review_note": "Content moderation by itself is not Annex III. May intersect with DSA (Regulation 2022/2065). Confirm scope per use.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "data_processing",
+      "legal_terms": ["data governance", "training testing validation data"],
+      "applicable_articles": ["art-10", "art-15"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.7,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "training_data",
+      "legal_terms": ["training testing validation data", "bias monitoring", "data governance"],
+      "applicable_articles": ["art-9", "art-10"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "automated_decision",
+      "legal_terms": ["automated individual decision-making", "profiling", "human oversight"],
+      "applicable_articles": ["art-13", "art-14", "art-22", "art-86"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "decision_system",
+      "legal_terms": ["automated decision-making", "human oversight"],
+      "applicable_articles": ["art-13", "art-14", "art-22", "art-86"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.8,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "anomaly_detection",
+      "legal_terms": ["accuracy", "robustness", "risk management"],
+      "applicable_articles": ["art-9", "art-15"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.6,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "classification",
+      "legal_terms": ["accuracy", "data governance"],
+      "applicable_articles": ["art-10", "art-13", "art-15"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.6,
+      "review_note": "Generic 'classification' is too broad to map deterministically. Recommend retiring this term or splitting by domain.",
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "deepfake_detection",
+      "legal_terms": ["deep fake detection", "evidence reliability assessment"],
+      "applicable_articles": ["art-6", "art-13", "art-14", "art-26"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "border_control",
+      "legal_terms": ["migration border control", "visa application examination", "asylum application examination"],
+      "applicable_articles": ["art-5", "art-6", "art-9", "art-13", "art-14", "art-26", "art-27"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "judicial_ai",
+      "legal_terms": ["administration of justice", "judicial decision-support"],
+      "applicable_articles": ["art-6", "art-9", "art-13", "art-14", "art-22", "art-26", "art-27", "art-86"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "election_influence",
+      "legal_terms": ["electoral influence", "voting behaviour influence", "democratic process AI"],
+      "applicable_articles": ["art-6", "art-13", "art-14", "art-26", "art-27", "art-50"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.85,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "critical_infrastructure_safety",
+      "legal_terms": ["safety component", "critical digital infrastructure", "road traffic safety", "utility supply"],
+      "applicable_articles": ["art-6", "art-9", "art-13", "art-14", "art-15", "art-17", "art-26", "art-72"],
+      "annex_iii_subpoints": ["annex-III"],
+      "confidence": 0.95,
+      "needs_human_review": true
+    },
+    {
+      "tech_term": "social_scoring",
+      "legal_terms": ["social scoring", "general purpose social scoring"],
+      "applicable_articles": ["art-5"],
+      "annex_iii_subpoints": [],
+      "confidence": 0.95,
+      "needs_human_review": true
+    }
+  ]
+}

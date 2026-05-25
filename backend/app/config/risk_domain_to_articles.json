@@ -1,0 +1,223 @@
+{
+  "_meta": {
+    "version": "1.0.0-draft",
+    "schema_version": 1,
+    "source": "EU AI Act (Regulation 2024/1689), OJ:L_202401689",
+    "created": "2026-05-25",
+    "change": "rag-data-and-graph-alignment",
+    "description": "Maps each Annex III high-risk domain to the required EU AI Act articles, Annex III subpoints, and ontology concepts that MUST be covered by retrieval for a complete compliance audit. Replaces the node_ids field of required_articles.json with metadata-driven selection.",
+    "note_annex_subpoints": "annex_subpoints initial value ['annex-III'] until Lane A re-ingest splits Annex III into children (annex-iii-1 .. annex-iii-8). Per tasks.md 2.1.1.",
+    "concept_grounding": "Concepts use canonical English title-case names mirroring backend/app/rag/ingestion.py _CONCEPT_PATTERNS. Not live-verified against Neo4j (worktree had no DB access). Concepts marked with a leading '?' in rationale are inferred but not yet present in the ingestion concept catalog — verify after Lane A re-ingest.",
+    "needs_human_review": true
+  },
+  "biometrics": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-26",
+      "art-27",
+      "art-50"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "Biometric Identification",
+      "Remote Biometric Identification",
+      "Emotion Recognition",
+      "High-Risk AI System",
+      "Prohibited AI Practice",
+      "Fundamental Rights"
+    ],
+    "rationale": "Art 5 enumerates prohibited biometric practices (real-time RBI in public spaces, untargeted scraping, emotion recognition in workplace/education, biometric categorisation by sensitive attributes). Art 6 classifies remaining biometric systems as high-risk via Annex III(1). Art 9 mandates a risk management system; Art 10 sets data governance + bias mitigation for biometric training data; Art 13 requires transparency to deployers; Art 14 requires human oversight (especially for RBI per Art 26(10)); Art 15 covers accuracy/robustness/cybersecurity. Art 16 lists provider obligations and Art 26-27 deployer obligations including the FRIA for biometric systems. Art 50 imposes transparency to natural persons for biometric categorisation + emotion recognition.",
+    "needs_human_review": true
+  },
+  "critical_infrastructure": {
+    "required_articles": [
+      "art-6",
+      "art-9",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-17",
+      "art-26",
+      "art-72"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Risk Management System",
+      "Accuracy and Robustness",
+      "Human Oversight",
+      "Post-Market Monitoring"
+    ],
+    "rationale": "Annex III(2) covers AI as safety components in critical digital infrastructure, road traffic, and supply of water/gas/heating/electricity. Art 6 classifies these as high-risk. Art 9 risk management is central given safety-critical nature. Art 13 transparency to deployers (operators), Art 14 human oversight, Art 15 accuracy/robustness/cybersecurity (paramount for infra). Art 16-17 provider obligations including QMS. Art 26 deployer obligations to operate per instructions. Art 72 post-market monitoring is critical due to operational deployment risk.",
+    "needs_human_review": true
+  },
+  "education": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-26",
+      "art-27",
+      "art-50"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Prohibited AI Practice",
+      "Emotion Recognition",
+      "Risk Management System",
+      "Human Oversight",
+      "Transparency Obligation",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(3) covers AI for admissions, evaluating learning outcomes, assessing appropriate level of education, monitoring/detecting prohibited behaviour during tests. Art 5(1)(f) prohibits emotion recognition in educational institutions. Art 6 high-risk classification. Art 9 risk management, Art 10 data governance for training data bias mitigation (critical given impact on minors / vulnerable groups). Art 13 transparency to deployer (educators); Art 14 human oversight (educator-in-the-loop for grading decisions). Art 15 accuracy. Art 16 provider obligations, Art 26-27 deployer obligations including FRIA. Art 50 transparency to students/parents when interacting with the AI.",
+    "needs_human_review": true
+  },
+  "employment": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-22",
+      "art-26",
+      "art-27",
+      "art-50"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Prohibited AI Practice",
+      "Emotion Recognition",
+      "Risk Management System",
+      "Human Oversight",
+      "Transparency Obligation",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(4) covers recruitment/selection (CV screening, job ad targeting), promotion/termination decisions, task allocation, and monitoring/evaluating performance. Art 5(1)(f) prohibits emotion recognition in workplaces. Art 6 high-risk. Art 9 risk management, Art 10 data governance (employment bias is a primary harm). Art 13 transparency to employer-deployer; Art 14 human oversight on hiring/firing decisions. Art 15 accuracy. Art 16 provider obligations. Art 22 governs deployer notification when systems are used for natural-person-decisions. Art 26-27 deployer obligations incl. FRIA + informing workers/representatives. Art 50 transparency to candidates/workers.",
+    "needs_human_review": true
+  },
+  "essential_services": {
+    "required_articles": [
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-26",
+      "art-27",
+      "art-50",
+      "art-86"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Risk Management System",
+      "Transparency Obligation",
+      "Human Oversight",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(5) covers eligibility for public assistance benefits/services, creditworthiness/credit scoring (except for fraud detection), life/health insurance risk assessment and pricing, and emergency-call dispatching/triage. Art 6 high-risk. Art 9 risk management, Art 10 data governance (financial-inclusion / discrimination harm). Art 13 transparency to deployer (bank, insurer). Art 14 human oversight on adverse decisions. Art 15 accuracy. Art 16 provider obligations. Art 26-27 deployer obligations incl. mandatory FRIA for public-body / banking / insurance deployers (Art 27(1)). Art 50 transparency to affected persons. Art 86 grants affected natural persons the right to explanation of individual decision-making.",
+    "needs_human_review": true
+  },
+  "law_enforcement": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-26",
+      "art-27",
+      "art-50",
+      "art-79"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Prohibited AI Practice",
+      "Remote Biometric Identification",
+      "Risk Management System",
+      "Human Oversight",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(6) covers law-enforcement risk assessment (victims/recidivism), polygraphs/emotion detection, evidence reliability assessment, profiling for crime detection, and crime analytics. Art 5(1)(d) prohibits predictive policing based solely on profiling; Art 5(1)(h) regulates real-time RBI in publicly accessible spaces for law-enforcement with strict exceptions. Art 6 high-risk. Art 9-10-13-14-15 standard high-risk requirements with heightened accuracy + oversight given liberty consequences. Art 16 provider obligations. Art 26-27 deployer obligations incl. FRIA (Art 27 explicitly applies to public bodies). Art 50 transparency obligations (with narrow law-enforcement carve-outs). Art 79 governs serious incidents reporting which is particularly relevant.",
+    "needs_human_review": true
+  },
+  "migration_border": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-26",
+      "art-27",
+      "art-50"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Prohibited AI Practice",
+      "Remote Biometric Identification",
+      "Emotion Recognition",
+      "Risk Management System",
+      "Human Oversight",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(7) covers polygraphs/emotion detection for migration/asylum/border control authorities, risk assessment of irregular migration / health / security risks, examining applications for asylum/visa/residence, and detection/recognition/identification of natural persons in migration/border context. Art 5(1)(h) RBI restrictions apply at border contexts; Art 5(1)(f) emotion-recognition prohibition (workplace/education) does NOT extend to border authorities — but Art 5(1)(c) social scoring may apply. Art 6 high-risk. Art 9-10-13-14-15 standard requirements with heightened oversight given fundamental-rights impact on non-citizens. Art 16 provider obligations. Art 26-27 deployer obligations incl. FRIA (public bodies). Art 50 transparency obligations.",
+    "needs_human_review": true
+  },
+  "justice_democracy": {
+    "required_articles": [
+      "art-5",
+      "art-6",
+      "art-9",
+      "art-10",
+      "art-13",
+      "art-14",
+      "art-15",
+      "art-16",
+      "art-22",
+      "art-26",
+      "art-27",
+      "art-50",
+      "art-86"
+    ],
+    "annex_subpoints": ["annex-III"],
+    "concepts": [
+      "High-Risk AI System",
+      "Risk Management System",
+      "Human Oversight",
+      "Transparency Obligation",
+      "Fundamental Rights"
+    ],
+    "rationale": "Annex III(8) covers AI intended to assist judicial authorities in researching/interpreting facts and law and applying law, and AI for influencing elections/referendums or voting behaviour (excluding administrative outputs that do not directly affect natural persons). Art 5(1)(b) protection-of-vulnerable / Art 5(1)(c) social-scoring may also apply. Art 6 high-risk. Art 9 risk management, Art 10 data governance (judicial bias). Art 13 transparency to judicial deployer; Art 14 human oversight is paramount — judges must not rubber-stamp AI. Art 15 accuracy. Art 16 provider obligations. Art 22 authorised representative obligations. Art 26-27 deployer obligations incl. FRIA. Art 50 transparency for electoral-influence systems (deepfakes etc.). Art 86 right to explanation of individual decision.",
+    "needs_human_review": true
+  }
+}
