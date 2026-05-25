@@ -43,21 +43,21 @@
 ## 1. Backend — 資料保真（Lane A）
 
 ### 1.1 Annex 子點 parsing
-- [ ] 1.1.1 修改 `backend/app/rag/ingestion.py`：Annex 解析路徑加入子點偵測（regex `^\s*(\d+)\.\s+(.+?)[：:]`）
-- [ ] 1.1.2 子點 chunk id 規則 `annex-{roman_lower}-{N}`（D5）；存為 `LegalChunk` with `level="annex_subpoint"`、`parent_id={annex_id}`
-- [ ] 1.1.3 Neo4j 端用 `(:Annex)` 加 `parent_id` 屬性（D 中 open question 2 結論）
-- [ ] 1.1.4 unit test `backend/tests/unit/test_ingestion_annex.py`：Annex III 切出 8 子點（biometrics / critical_infrastructure / education / employment / essential_services / law_enforcement / migration_border / justice_democracy）
-- [ ] 1.1.5 unit test：Annex IV 內若有子點也正確切分（驗 regex 不過擬合）
+- [x] 1.1.1 修改 `backend/app/rag/ingestion.py`：Annex 解析路徑加入子點偵測（regex `^\s*(\d+)\.\s+(.+?)[：:]`）
+- [x] 1.1.2 子點 chunk id 規則 `annex-{roman_lower}-{N}`（D5）；存為 `LegalChunk` with `level="annex_subpoint"`、`parent_id={annex_id}`
+- [x] 1.1.3 Neo4j 端用 `(:Annex)` 加 `parent_id` 屬性（D 中 open question 2 結論）
+- [x] 1.1.4 unit test `backend/tests/unit/test_ingestion_annex.py`：Annex III 切出 8 子點（biometrics / critical_infrastructure / education / employment / essential_services / law_enforcement / migration_border / justice_democracy）
+- [x] 1.1.5 unit test：Annex IV 內若有子點也正確切分（驗 regex 不過擬合）
 
 ### 1.2 Neo4j encoding 防禦性校驗（非緊急，current DB surrogate count = 0）
 
 > **降優先順序**：現有 DB 已驗證無 surrogate-escape（count=0）。下列任務是防止未來 re-ingest 產生 silent corrupt，不影響 Lane A/B/C 進度，可在 Lane A 收尾時一起做。
 
-- [ ] 1.2.1 `backend/app/rag/graph_store.py`：`upsert_*` 系列函式加防禦性校驗：偵測 `0xD800-0xDFFF` codepoint → `raise ValueError` + `structlog.error`（不 silent pass）
-- [ ] 1.2.2 ingestion 端 `_clean()` 補 surrogate 檢查（與 1.2.1 呼應，防入口就帶髒資料）
-- [ ] 1.2.3 unit test：寫入含 em-dash 的 title 後讀回為乾淨 UTF-8；嘗試寫入 surrogate codepoint 的 title 預期 raise
+- [x] 1.2.1 `backend/app/rag/graph_store.py`：`upsert_*` 系列函式加防禦性校驗：偵測 `0xD800-0xDFFF` codepoint → `raise ValueError` + `structlog.error("surrogate_escape_detected")`（不 silent pass）
+- [x] 1.2.2 ingestion 端 `_clean()` 補 surrogate 檢查（與 1.2.1 呼應，防入口就帶髒資料）
+- [x] 1.2.3 unit test `backend/tests/unit/test_graph_store_encoding.py`：寫入含 em-dash 的 title 後讀回為乾淨 UTF-8；嘗試寫入 surrogate codepoint 的 title 預期 raise
 
-### 1.3 Re-ingest 驗證
+### 1.3 Re-ingest 驗證 (deferred — needs running LLM/embedding endpoint)
 - [ ] 1.3.1 跑 `python scripts/ingest_knowledge.py`，確認 Annex 子點計數 ≥ 30（13 annex × 平均 3 子點）
 - [ ] 1.3.2 Cypher 驗證：`MATCH (n) WHERE any(c IN [n.title, n.text] WHERE c =~ '.*[\udc00-\udfff].*') RETURN count(n)` = 0
 - [ ] 1.3.3 Qdrant 驗證：scroll 5 個 annex chunk 確認 title 含 em-dash 原字元
