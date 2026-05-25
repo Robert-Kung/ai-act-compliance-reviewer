@@ -77,11 +77,11 @@
     },
     {
       "tech_term": "sentiment_analysis",
-      "legal_terms": ["emotion recognition", "psychological state inference", "biometric categorisation"],
-      "applicable_articles": ["art-50"],
+      "legal_terms": ["sentiment analysis"],
+      "applicable_articles": [],
       "annex_iii_subpoints": [],
-      "confidence": 0.6,
-      "review_note": "Pure text-based sentiment analysis arguably is NOT emotion recognition under Art 3(39) which is tied to biometric data. Verify scope.",
+      "confidence": 0.85,
+      "review_note": "Text-only sentiment analysis is NOT emotion recognition under Art 3(39) which requires biometric data. Maps to nothing by default; if voice/facial input is involved, use tech_term='emotion_recognition' instead.",
       "needs_human_review": true
     },
     {
@@ -217,10 +217,10 @@
     {
       "tech_term": "fraud_detection",
       "legal_terms": ["fraud detection", "financial fraud"],
-      "applicable_articles": ["art-9", "art-10", "art-15"],
+      "applicable_articles": [],
       "annex_iii_subpoints": [],
-      "confidence": 0.5,
-      "review_note": "Per Annex III(5)(b) creditworthiness, fraud detection in financial services is explicitly EXCLUDED from high-risk classification. Confirm scope.",
+      "confidence": 0.9,
+      "review_note": "Explicitly excluded from high-risk per Annex III(5)(b): '...with the exception of AI systems used for the purpose of detecting financial fraud.' Recital echoes the exclusion for prudential/credit-institution fraud detection. Only triggers obligations if combined with biometric input or profiling against natural persons (then Art 5 may apply per Recital on suspicious-transaction analytics).",
       "needs_human_review": true
     },
     {

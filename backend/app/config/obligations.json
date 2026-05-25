@@ -34,7 +34,7 @@
       "articles_covered": 28,
       "entries_total": 74,
       "articles_intentionally_skipped": ["art-102"],
-      "skip_rationale": "Article 102 is a delegation-procedure article without compliance obligations for providers/deployers. Listed in tasks.md 2.2.1 likely as a placeholder; omitted by design.",
+      "skip_rationale": "Article 102 is one of the inter-regulation amendment articles (Art 102-110 amend other Union acts; art-102 amends Regulation (EC) No 300/2008 on aviation security). It does not impose direct AI Act compliance obligations on providers/deployers. Omitted by design.",
       "by_article": {
         "art-5":   {"provider": 1, "deployer": 1, "user": 0, "authority": 1, "total": 3},
         "art-6":   {"provider": 2, "deployer": 1, "user": 0, "authority": 0, "total": 3},
@@ -60,7 +60,7 @@
         "art-63":  {"provider": 1, "deployer": 0, "user": 0, "authority": 0, "total": 1},
         "art-71":  {"provider": 1, "deployer": 1, "user": 0, "authority": 1, "total": 3},
         "art-72":  {"provider": 2, "deployer": 0, "user": 0, "authority": 0, "total": 2},
-        "art-79":  {"provider": 2, "deployer": 1, "user": 0, "authority": 1, "total": 4},
+        "art-73":  {"provider": 2, "deployer": 1, "user": 0, "authority": 1, "total": 4},
         "art-86":  {"provider": 0, "deployer": 1, "user": 1, "authority": 0, "total": 2},
         "art-100": {"provider": 0, "deployer": 0, "user": 0, "authority": 1, "total": 1},
         "art-102": {"provider": 0, "deployer": 0, "user": 0, "authority": 0, "total": 0},
@@ -690,8 +690,8 @@
     },
 
     {
-      "id": "art-79-provider-1",
-      "article_id": "art-79",
+      "id": "art-73-provider-1",
+      "article_id": "art-73",
       "actor": "provider",
       "summary": "Providers of high-risk AI systems placed on the Union market shall report any serious incident to the market surveillance authorities of the Member States where the incident occurred, immediately after establishing a causal link or reasonable likelihood thereof and no later than 15 days after becoming aware.",
       "source_paragraph": "Article 73(1)-(2)",
@@ -699,8 +699,8 @@
       "needs_human_review": true
     },
     {
-      "id": "art-79-provider-2",
-      "article_id": "art-79",
+      "id": "art-73-provider-2",
+      "article_id": "art-73",
       "actor": "provider",
       "summary": "For incidents involving widespread infringement / disruption of critical infrastructure: report immediately and no later than two days; for death of a person: no later than ten days.",
       "source_paragraph": "Article 73(3)-(4)",
@@ -708,17 +708,17 @@
       "needs_human_review": true
     },
     {
-      "id": "art-79-deployer-1",
-      "article_id": "art-79",
+      "id": "art-73-deployer-1",
+      "article_id": "art-73",
       "actor": "deployer",
       "summary": "Deployers who become aware of a serious incident must immediately inform the provider and then the importer/distributor and the relevant market surveillance authority per Article 26(5).",
-      "source_paragraph": "Article 79 (cross-ref Article 26(5))",
+      "source_paragraph": "Article 73 (cross-ref Article 26(5))",
       "category": "incident_reporting",
       "needs_human_review": true
     },
     {
-      "id": "art-79-authority-1",
-      "article_id": "art-79",
+      "id": "art-73-authority-1",
+      "article_id": "art-73",
       "actor": "authority",
       "summary": "Market surveillance authorities take appropriate measures within seven days of receiving a serious-incident notification and notify the Commission and other Member States as required.",
       "source_paragraph": "Article 73(5)-(11)",
