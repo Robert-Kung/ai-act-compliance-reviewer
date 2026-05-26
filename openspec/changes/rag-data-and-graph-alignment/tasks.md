@@ -166,10 +166,10 @@
 
 ## 5. 文件 / Migration
 
-- [ ] 5.1 更新 `README.md`：metadata files 用途說明 + 重新 ingest 流程
-- [ ] 5.2 [TODO.md](TODO.md)：本 proposal 啟動後將 rag-kb-alignment 段刪除
-- [ ] 5.3 archive 前刪除 `backend/app/config/required_articles.json`（D14 — 驗收後）
-- [ ] 5.4 archive 前刪除 `backend/app/services/retriever.py` 內 backward-compat 段（讀舊 json fallback）
+- [x] 5.1 更新 `README.md`：「Knowledge Base & Metadata Config」section 說明 3 個 metadata file + re-ingest 預期數量 + port 修正（3000→3079、8000→8079）
+- [x] 5.2 [TODO.md](../../../TODO.md)：移除舊 §1.1 rag-kb-alignment 進行中段 + 改寫 §2.2/§1.2 11.4 e2e 狀態為「API 層通、瀏覽器目視待補」
+- [x] 5.3 刪除 `backend/app/config/required_articles.json`（D14 — 驗收後）
+- [x] 5.4 刪除 `backend/app/services/retriever.py` 內 backward-compat 段（`_LEGACY_REQUIRED_PATH`、`_load_legacy_required`、`_LEGACY_REQUIRED_ARTICLES`、`_required_articles_for` 的 fallback 分支）；附帶清理 `backend/scripts/calibration.py` 的 annex-iii→annex-III special-case matcher（post Lane A 已 redundant）+ `risk_domain_to_articles.json._meta.description` 不再宣稱「取代 node_ids」
 
 ---
 

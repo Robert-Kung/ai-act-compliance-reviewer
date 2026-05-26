@@ -22,9 +22,6 @@ from app.services.orchestrator import LegalChunk, SystemFeature
 
 _log = structlog.get_logger()
 
-# Legacy fallback config — kept for one release per tasks.md 3.5.1.
-# Read once at import time; ignored once metadata_store has the domain.
-_LEGACY_REQUIRED_PATH = Path(__file__).parent.parent / "config" / "required_articles.json"
 _ONTOLOGY_PATH = Path(__file__).parent.parent / "config" / "legal_ontology.json"
 
 
@@ -32,15 +29,6 @@ class RetrievalHardFailError(RuntimeError):
     """Raised when retrieval truly fails for a high-risk (Annex III) feature."""
 
     pass
-
-
-def _load_legacy_required() -> dict[str, list[str]]:
-    """Back-compat: load required_articles.json node_ids per risk_domain."""
-    try:
-        ra = json.loads(_LEGACY_REQUIRED_PATH.read_text())
-        return {k: v["node_ids"] for k, v in ra.get("required_articles", {}).items()}
-    except Exception:  # noqa: BLE001
-        return {}
 
 
 def _load_ontology_v1() -> dict[str, list[str]]:
@@ -52,17 +40,11 @@ def _load_ontology_v1() -> dict[str, list[str]]:
         return {}
 
 
-_LEGACY_REQUIRED_ARTICLES: dict[str, list[str]] = _load_legacy_required()
 _TECH_TO_LEGAL: dict[str, list[str]] = _load_ontology_v1()
 
 
 def _required_articles_for(risk_domain: str) -> set[str]:
-    """Prefer metadata_store; fall back to legacy required_articles.json (D14)."""
-    ids = metadata_store.required_articles(risk_domain)
-    if ids:
-        return ids
-    legacy = _LEGACY_REQUIRED_ARTICLES.get(risk_domain) or []
-    return set(legacy)
+    return metadata_store.required_articles(risk_domain)
 
 
 class LegalOntologyMapper:

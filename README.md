@@ -87,14 +87,39 @@ cp backend/.env.example backend/.env
 docker compose up --build
 
 # Services:
-#   Frontend:  http://localhost:3000
-#   Backend:   http://localhost:8000
+#   Frontend:  http://localhost:3079
+#   Backend:   http://localhost:8079
 #   Qdrant:    http://localhost:6333
 #   Neo4j:     http://localhost:7474 (browser) / bolt://localhost:7687
 
-# 3. (First time) Ingest EU AI Act knowledge base
+# 3. (First time, or after upgrading the ingestion pipeline) Ingest EU AI Act
 docker compose exec backend python scripts/ingest_knowledge.py
+# Expect ≥ 840 chunks (113 articles + 553 paragraphs + 13 annexes + 61 annex
+# sub-points + 93 definitions + 13 chapters) and ≥ 1500 Neo4j edges.
 ```
+
+### Knowledge Base & Metadata Config
+
+The retriever is **metadata-first**: deterministic JSON files in
+`backend/app/config/` drive article selection before any vector search.
+
+| File | Purpose |
+|---|---|
+| `risk_domain_to_articles.json` | 8 Annex III high-risk domains → required articles + sub-points + concepts (rule layer) |
+| `obligations.json` | Per `(article, actor)` obligation matrix consumed by the Auditor for grounded gap detection |
+| `legal_ontology_v2.json` | Tech-term → legal-vocabulary mapping with `applicable_articles` + `annex_iii_subpoints` + confidence (v1 retained as fallback) |
+
+All three files carry `needs_human_review: true` flags on individual entries;
+they were LLM-drafted then reviewed against the EU AI Act source. To
+re-validate the JSON schema after edits:
+
+```bash
+docker compose exec backend python -m pytest tests/unit/test_metadata_schemas.py
+```
+
+Re-running `scripts/ingest_knowledge.py` only refreshes Qdrant + Neo4j; it
+does **not** read these metadata configs (they are loaded at backend startup
+via `app/rag/metadata_store.py`).
 
 ### Architecture
 ```

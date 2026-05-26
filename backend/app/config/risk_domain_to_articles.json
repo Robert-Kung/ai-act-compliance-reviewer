@@ -5,7 +5,7 @@
     "source": "EU AI Act (Regulation 2024/1689), OJ:L_202401689",
     "created": "2026-05-25",
     "change": "rag-data-and-graph-alignment",
-    "description": "Maps each Annex III high-risk domain to the required EU AI Act articles, Annex III subpoints, and ontology concepts that MUST be covered by retrieval for a complete compliance audit. Replaces the node_ids field of required_articles.json with metadata-driven selection.",
+    "description": "Maps each Annex III high-risk domain to the required EU AI Act articles, Annex III subpoints, and ontology concepts that MUST be covered by retrieval for a complete compliance audit. Authoritative rule-layer source consumed by app/rag/metadata_store.required_articles().",
     "note_annex_subpoints": "annex_subpoints initial value ['annex-III'] until Lane A re-ingest splits Annex III into children (annex-iii-1 .. annex-iii-8). Per tasks.md 2.1.1.",
     "concept_grounding": "Concepts use canonical English title-case names mirroring backend/app/rag/ingestion.py _CONCEPT_PATTERNS. Not live-verified against Neo4j (worktree had no DB access). Concepts marked with a leading '?' in rationale are inferred but not yet present in the ingestion concept catalog — verify after Lane A re-ingest.",
     "needs_human_review": true

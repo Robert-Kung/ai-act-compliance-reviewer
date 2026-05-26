@@ -75,14 +75,6 @@ CALIBRATION_QUERIES: list[dict] = [
 
 
 def _chunk_matches(chunk_id: str, required_id: str) -> bool:
-    """Check if a retrieved chunk_id satisfies a required_id.
-
-    Annex III is ingested as a single 'annex-III' chunk; required_articles.json
-    uses 'annex-iii-N' sub-point IDs that don't exist as separate vectors.
-    We match 'annex-iii-*' → 'annex-III'.
-    """
-    if required_id.lower().startswith("annex-iii"):
-        return chunk_id.lower() in ("annex-iii", "annex-III".lower())
     return chunk_id == required_id
 
 
