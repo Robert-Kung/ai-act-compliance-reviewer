@@ -24,7 +24,10 @@
       "art-27",
       "art-50"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-1"
+    ],
     "concepts": [
       "Biometric Identification",
       "Remote Biometric Identification",
@@ -48,7 +51,10 @@
       "art-26",
       "art-72"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-2"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Risk Management System",
@@ -73,7 +79,10 @@
       "art-27",
       "art-50"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-3"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Prohibited AI Practice",
@@ -101,7 +110,10 @@
       "art-27",
       "art-50"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-4"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Prohibited AI Practice",
@@ -128,7 +140,10 @@
       "art-50",
       "art-86"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-5"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Risk Management System",
@@ -154,7 +169,10 @@
       "art-50",
       "art-79"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-6"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Prohibited AI Practice",
@@ -180,7 +198,10 @@
       "art-27",
       "art-50"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-7"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Prohibited AI Practice",
@@ -209,7 +230,10 @@
       "art-50",
       "art-86"
     ],
-    "annex_subpoints": ["annex-III"],
+    "annex_subpoints": [
+      "annex-III",
+      "annex-iii-8"
+    ],
     "concepts": [
       "High-Risk AI System",
       "Risk Management System",
