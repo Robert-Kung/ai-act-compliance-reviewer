@@ -138,36 +138,29 @@
 
 > **Multi-domain 設計（D15）**：同一 AI 元件可以在多個 risk_domain 下各輸出一條 SystemFeature，dedup key `(name, risk_domain)` 保留，不合併。Topology Auditor 負責跨 domain 的 emergent risk 偵測。
 
-- [ ] 4.1.1 改 `backend/app/prompts/analyzer.md`：
-  - 補「Output English `name` + `description`, preserve original in `original_name`」
-  - 補「A single AI component may appear under multiple `risk_domain` values if it genuinely spans multiple Annex III categories. Output one JSON object per domain.」
-  - 補 `legal_concepts: list[str]` 欄位說明（enum 列表來自 Neo4j Concept node names）
-  - 補 `triggered_actors: list[str]` 欄位說明（enum: `provider, deployer, user, authority`）
-- [ ] 4.1.2 改 `backend/app/services/analyzer.py`：SystemFeature TypedDict 補三欄位：`original_name: str`、`legal_concepts: list[str]`、`triggered_actors: list[str]`
-- [ ] 4.1.3 `run_analyzer_on_chunk()` parsing：對 `legal_concepts` / `triggered_actors` 加 enum validate + normalize：
-  - 比對前先 `strip().lower()`，對 canonical enum list 做 case-insensitive match
-  - 命中則採用 canonical value（保持大小寫一致）；未命中則 skip（不進 `legal_concepts` / `triggered_actors`）
-  - 這保證 `graph_retriever.articles_for_concept()` 的 Cypher 字串匹配有效
-- [ ] 4.1.4 `reduce_features()` merge 邏輯：merge `legal_concepts`（union）、`triggered_actors`（union），同 capabilities 處理
-- [ ] 4.1.5 unit test：中文輸入產出 ASCII `name` + `original_name` 保留中文
-- [ ] 4.1.6 unit test：`legal_concepts` / `triggered_actors` 只含 enum 值，unknown value 被過濾
-- [ ] 4.1.7 unit test：同一元件在兩個 domain 下輸出兩條 feature，reduce 後兩條都保留（不合併）
+- [x] 4.1.1 改 `backend/app/prompts/analyzer.md`：英文 name + `original_name` + multi-domain + `legal_concepts` enum + `triggered_actors` enum
+- [x] 4.1.2 SystemFeature TypedDict（`app/services/orchestrator.py`）補三欄位：`original_name: NotRequired[str]`、`legal_concepts: NotRequired[list[str]]`、`triggered_actors: NotRequired[list[str]]`
+- [x] 4.1.3 `run_analyzer_on_chunk()` parsing：`_normalize_enum_list()` helper（strip().lower() 對 canonical enum 做 case-insensitive match，未命中 silent drop，first-seen-order dedup）
+- [x] 4.1.4 `reduce_features()` merge 邏輯：merge `legal_concepts`（union）、`triggered_actors`（union），dedup 保 canonical case
+- [x] 4.1.5 unit test：中文輸入產出 ASCII `name` + `original_name` 保留中文
+- [x] 4.1.6 unit test：`legal_concepts` / `triggered_actors` 只含 enum 值，unknown value 被過濾
+- [x] 4.1.7 unit test：同一元件在兩個 domain 下輸出兩條 feature，reduce 後兩條都保留（不合併）
 
 ### 4.2 Auditor
 
 > **OQ3 決議**：`obligations.json` 缺漏 article 時軟降級，用 KB chunk text 首段 + `structlog.warning`，不 hard-fail。
 
-- [ ] 4.2.1 改 `backend/app/services/auditor.py`：新增 helper `_build_obligations_context(feature, retrieval_results) -> str`，優先取 obligations.json entries，fallback 用 chunk text 首段
-- [ ] 4.2.2 `_run_micro_audit()` input 補 obligations context（obligation entries + retrieved chunk text 並存，讓 LLM 有兩層依據）
-- [ ] 4.2.3 改 `backend/app/prompts/micro_audit.md`：input section 補 `<Obligations>` block（obligation entries）
-- [ ] 4.2.4 ComplianceGap 加 `obligation_ids: list[str]`（引用具體 entry id，允許空 list）
-- [ ] 4.2.5 fallback（F5）：`obligations.json` 無該 article 的 entries 時，`structlog.warning("obligations_missing", article_id=...)` + 用 chunk text 繼續
-- [ ] 4.2.6 unit test：有 obligation entries 時引用正確；缺 obligation 走 fallback 且 warning log 出現
+- [x] 4.2.1 `_build_obligations_context(feature, retrieval_results)` helper（lazy import metadata_store；無 actor 時 fallback 全 enum；無 obligation 時取 chunk text 首段 500 chars）
+- [x] 4.2.2 `_run_micro_audit()` input 注入 `<Obligations>` block + parses `obligation_ids`
+- [x] 4.2.3 改 `backend/app/prompts/micro_audit.md`：input section 補 `<Obligations>` block + grounding requirement
+- [x] 4.2.4 ComplianceGap 加 `obligation_ids: list[str] = []`（in `app/models/report.py`）
+- [x] 4.2.5 fallback：`obligations.json` 無該 article 時 `structlog.warning("obligations_missing", article_id=...)` 軟降級
+- [x] 4.2.6 unit test：obligation entries 引用正確；缺 obligation 走 fallback 且 warning log 出現（9 cases 包含 `test_no_metadata_store_module_softdegrades`）
 
 ### 4.3 Frontend debug view 顯示 selection_reason
-- [ ] 4.3.1 `src/types/debug.ts` `LegalChunk` 介面補 `selection_reason?: string`
-- [ ] 4.3.2 `src/components/debug/ChunkCard.tsx` 加 chip 顯示 selection_reason（彩色 tag）
-- [ ] 4.3.3 vitest 加 1 case 驗 selection_reason chip
+- [x] 4.3.1 `src/types/debug.ts` `LegalChunk` 介面補 `selection_reason?: SelectionReason`（typed union）
+- [x] 4.3.2 `src/components/debug/ChunkCard.tsx` 加 chip 顯示 selection_reason（彩色 palette: rule=blue, graph_concept=purple, graph_actor=teal, graph_reference=indigo, vector_rerank=gray, vector_fallback=amber）
+- [x] 4.3.3 vitest 加 1 case 驗 selection_reason chip（`tests/unit/ChunkCard.test.tsx`，3 cases）
 
 ---
 

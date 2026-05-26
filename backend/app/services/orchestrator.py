@@ -11,23 +11,9 @@ import asyncio
 import hashlib
 import operator
 import time
-from typing import Annotated, Any, Awaitable, Callable, Literal, NotRequired, Optional, TypedDict, Union
+from typing import Annotated, Any, Awaitable, Callable, Literal, Optional, TypedDict, Union
 
-# Selection reason ladder for retrieved chunks (D2 / Lane C):
-#   rule           — pulled in by metadata_store.required_articles
-#   graph_concept  — joined via graph_retriever.articles_for_concept
-#   graph_actor    — joined via graph_retriever.articles_for_actor
-#   graph_reference — joined via 1-hop REFERENCES expansion
-#   vector_rerank  — surfaced by Qdrant hybrid rerank on the bounded set
-#   vector_fallback — surfaced by whole-KB hybrid_search fallback (rule+graph empty)
-SelectionReason = Literal[
-    "rule",
-    "graph_concept",
-    "graph_actor",
-    "graph_reference",
-    "vector_rerank",
-    "vector_fallback",
-]
+from typing_extensions import NotRequired
 
 from app.constants import MAX_CONCURRENT_LLM_CALLS
 
@@ -56,6 +42,21 @@ class SystemFeature(TypedDict):
     raw_text_hash: str  # MD5 of the original chunk text before enrichment
     # Legacy field kept for backward compat during transition
     risk_indicators: list[str]
+    # Lane D (rag-data-and-graph-alignment): preserve original-language name
+    # and carry graph-traversal hints from Analyzer → Retriever.
+    original_name: NotRequired[str]
+    legal_concepts: NotRequired[list[str]]
+    triggered_actors: NotRequired[list[str]]
+
+
+SelectionReason = Literal[
+    "rule",
+    "graph_concept",
+    "graph_actor",
+    "graph_reference",
+    "vector_rerank",
+    "vector_fallback",
+]
 
 
 class LegalChunk(TypedDict):
@@ -66,10 +67,8 @@ class LegalChunk(TypedDict):
     text: str
     relevance_score: float
     related_nodes: list[str]
-    # Lane C: which retrieval layer surfaced this chunk first.
-    # NotRequired so legacy producers (pre-Lane-C tests, hybrid_search fallback path)
-    # continue to type-check without explicit tagging.
-    selection_reason: NotRequired[str]
+    # Lane C (rag-data-and-graph-alignment): which retrieval stage selected this chunk.
+    selection_reason: NotRequired[SelectionReason]
 
 
 class ComplianceState(TypedDict):

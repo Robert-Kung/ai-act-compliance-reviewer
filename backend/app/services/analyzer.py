@@ -22,6 +22,49 @@ _PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "analyzer.md"
 _VALID_DOMAINS: set[str] = set()
 _VALID_CAPABILITIES: set[str] = set()
 
+# Lane D (rag-data-and-graph-alignment): canonical enums for graph-traversal hints.
+# Keep in lockstep with Neo4j Concept node names (see ingestion._CONCEPT_PATTERNS)
+# and the actor set used by metadata_store.obligations(article_id, actor).
+LEGAL_CONCEPTS_ENUM: tuple[str, ...] = (
+    "High-Risk AI System",
+    "Biometric Identification",
+    "Remote Biometric Identification",
+    "Emotion Recognition",
+    "Risk Management System",
+    "Human Oversight",
+    "Transparency Obligation",
+    "Fundamental Rights",
+    "Prohibited AI Practice",
+    "Accuracy and Robustness",
+    "Post-Market Monitoring",
+)
+TRIGGERED_ACTORS_ENUM: tuple[str, ...] = ("provider", "deployer", "user", "authority")
+
+_LEGAL_CONCEPTS_LOOKUP = {c.lower(): c for c in LEGAL_CONCEPTS_ENUM}
+_TRIGGERED_ACTORS_LOOKUP = {a.lower(): a for a in TRIGGERED_ACTORS_ENUM}
+
+
+def _normalize_enum_list(raw: object, lookup: dict[str, str]) -> list[str]:
+    """Case-insensitive match a raw list against a canonical enum lookup.
+
+    Strips + lowercases each value, matches against the lookup, and returns
+    canonical values for hits. Unknown values are silently dropped (D15 — we
+    trust the prompt enum more than the LLM's spelling). Preserves first-seen
+    order without duplicates.
+    """
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for v in raw:
+        if not isinstance(v, str):
+            continue
+        canonical = lookup.get(v.strip().lower())
+        if canonical is not None and canonical not in seen:
+            out.append(canonical)
+            seen.add(canonical)
+    return out
+
 _SYSTEM_PROMPT_TEMPLATE_HARDCODED = (
     "PROMPT FILE MISSING: analyzer.md failed to load. "
     "Extract AI components and return ONLY a JSON array. "
@@ -120,8 +163,14 @@ async def run_analyzer_on_chunk(
         caps = [c for c in f.get("capabilities", []) if c in _VALID_CAPABILITIES]
         # Attach provenance from the chunk; carry intended_purpose via risk_indicators[0] sentinel
         intended_purpose_val = str(f.get("intended_purpose", ""))[:500]
+        # Lane D: enum-validate graph-traversal hints (silently drop unknowns).
+        legal_concepts = _normalize_enum_list(f.get("legal_concepts", []), _LEGAL_CONCEPTS_LOOKUP)
+        triggered_actors = _normalize_enum_list(f.get("triggered_actors", []), _TRIGGERED_ACTORS_LOOKUP)
+        # Preserve original-language name; default to translated name if model omitted it.
+        name_val = str(f.get("name", ""))[:200]
+        original_name_val = str(f.get("original_name", name_val))[:200] or name_val
         feature = SystemFeature(
-            name=str(f.get("name", ""))[:200],
+            name=name_val,
             description=str(f.get("description", ""))[:500],
             risk_domain=rd,
             capabilities=caps,
@@ -131,6 +180,9 @@ async def run_analyzer_on_chunk(
             source_section=chunk.source_section,
             header_path=chunk.header_path,
             raw_text_hash=chunk.raw_text_hash,
+            original_name=original_name_val,
+            legal_concepts=legal_concepts,
+            triggered_actors=triggered_actors,
         )
         # Attach intended_purpose as a non-TypedDict attribute (for reduce phase extraction)
         feature["_intended_purpose"] = intended_purpose_val  # type: ignore[literal-required]
@@ -166,6 +218,20 @@ def reduce_features(
             # Merge risk_indicators union
             existing_ri = set(seen[key]["risk_indicators"])
             seen[key]["risk_indicators"] = list(existing_ri | set(feat["risk_indicators"]))
+            # Lane D: union legal_concepts / triggered_actors, preserving canonical case
+            # and first-seen order (the lookup already canonicalised the values).
+            for field, enum_order in (
+                ("legal_concepts", LEGAL_CONCEPTS_ENUM),
+                ("triggered_actors", TRIGGERED_ACTORS_ENUM),
+            ):
+                existing = list(seen[key].get(field, []) or [])
+                incoming = list(feat.get(field, []) or [])
+                seen_vals: set[str] = set(existing)
+                for v in incoming:
+                    if v not in seen_vals:
+                        existing.append(v)
+                        seen_vals.add(v)
+                seen[key][field] = existing  # type: ignore[literal-required]
 
     # Extract intended_purpose carried via _intended_purpose sentinel key
     for feat in all_features:

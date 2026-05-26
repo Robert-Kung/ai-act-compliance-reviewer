@@ -36,12 +36,21 @@ export interface SystemFeature {
   risk_indicators?: string[];
 }
 
+export type SelectionReason =
+  | 'rule'
+  | 'graph_concept'
+  | 'graph_actor'
+  | 'graph_reference'
+  | 'vector_rerank'
+  | 'vector_fallback';
+
 export interface LegalChunk {
   node_id: string;
   article?: string;
   text: string;
   relevance_score: number;
   related_nodes?: string[];
+  selection_reason?: SelectionReason;
 }
 
 export interface LegalReference {

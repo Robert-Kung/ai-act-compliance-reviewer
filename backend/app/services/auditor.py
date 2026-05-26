@@ -27,6 +27,121 @@ _log = structlog.get_logger()
 
 _PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
+# Lane D: per-feature obligation context budget. Chunk-text fallback is capped
+# to keep one Article's fallback paragraph from dominating the LLM input.
+_OBLIGATION_CHUNK_FALLBACK_CHARS = 500
+
+
+def _lookup_obligations(article_id: str, actor: str) -> list:
+    """Look up obligation entries for (article_id, actor) via metadata_store.
+
+    Lazily imports `app.rag.metadata_store` so this module loads even before
+    Lane C lands. Returns [] on any error and logs a warning.
+    """
+    try:
+        from app.rag import metadata_store  # type: ignore[attr-defined]
+    except Exception:
+        return []
+    try:
+        return list(metadata_store.obligations(article_id, actor) or [])
+    except Exception as exc:
+        _log.warning(
+            "obligations_lookup_failed",
+            article_id=article_id,
+            actor=actor,
+            error=type(exc).__name__,
+        )
+        return []
+
+
+def _obligation_entry_id(entry: object) -> str:
+    """Tolerant id extractor — works for both dicts and pydantic-like objects."""
+    if isinstance(entry, dict):
+        return str(entry.get("id", ""))
+    return str(getattr(entry, "id", "") or "")
+
+
+def _obligation_entry_summary(entry: object) -> str:
+    if isinstance(entry, dict):
+        return str(entry.get("summary", ""))
+    return str(getattr(entry, "summary", "") or "")
+
+
+def _build_obligations_context(
+    feature: SystemFeature,
+    retrieval_results: list[LegalChunk],
+) -> str:
+    """Build the <Obligations> block for the micro-audit prompt.
+
+    For each unique `article_id` cited by the retrieved chunks, look up the
+    obligation entries for every actor in `feature.triggered_actors`.
+    Soft-degrade per OQ3: if an article has no obligations.json entries for
+    any actor, emit the first paragraph of the matching chunk text (capped)
+    plus a `structlog.warning("obligations_missing", …)`.
+
+    Article ordering follows the first-seen order in `retrieval_results` so
+    the LLM sees the highest-ranked article first. Within an article, actor
+    ordering follows `feature.triggered_actors`.
+    """
+    actors = list(feature.get("triggered_actors") or []) or list(TRIGGERED_ACTORS_ENUM_FALLBACK)
+
+    # Build ordered (article_id, first_chunk_text) pairs to preserve retrieval rank.
+    seen_articles: dict[str, str] = {}
+    for chunk in retrieval_results:
+        article_id = _article_id_for_chunk(chunk)
+        if not article_id or article_id in seen_articles:
+            continue
+        seen_articles[article_id] = chunk.get("text", "") or ""
+
+    lines: list[str] = []
+    for article_id, chunk_text in seen_articles.items():
+        matched_any = False
+        for actor in actors:
+            entries = _lookup_obligations(article_id, actor)
+            for entry in entries:
+                summary = _obligation_entry_summary(entry)
+                if not summary:
+                    continue
+                eid = _obligation_entry_id(entry)
+                prefix = f"[{eid}] " if eid else ""
+                lines.append(f"{prefix}{article_id} / {actor}: {summary}")
+                matched_any = True
+        if not matched_any:
+            # Soft-degrade: use first paragraph of chunk text as the obligation surrogate.
+            _log.warning("obligations_missing", article_id=article_id)
+            fallback = (chunk_text.split("\n\n", 1)[0] if chunk_text else "").strip()
+            if fallback:
+                lines.append(
+                    f"{article_id} / (no_obligation_entry): "
+                    f"{fallback[:_OBLIGATION_CHUNK_FALLBACK_CHARS]}"
+                )
+    return "\n".join(lines)
+
+
+# Local copy to avoid a cyclical import with app.services.analyzer at module load.
+TRIGGERED_ACTORS_ENUM_FALLBACK: tuple[str, ...] = ("provider", "deployer", "user", "authority")
+
+
+def _article_id_for_chunk(chunk: LegalChunk) -> str:
+    """Best-effort extraction of an obligations-keyable article id from a chunk.
+
+    Strategy:
+      1. If the chunk's `node_id` already looks like an article id ("art-13"),
+         use it verbatim.
+      2. Otherwise, strip everything from "-para" / "-point" / "-sub" onwards
+         (e.g. "art-13-para-2" → "art-13"). This matches the obligations.json
+         keying convention (`article_id` is always `art-N` form).
+    """
+    node_id = (chunk.get("node_id") or "").strip()
+    if not node_id:
+        return ""
+    # Trim known sub-element suffixes
+    for sep in ("-para", "-point", "-sub"):
+        idx = node_id.find(sep)
+        if idx > 0:
+            return node_id[:idx]
+    return node_id
+
 _MICRO_AUDIT_HARDCODED = (
     "PROMPT FILE MISSING: micro_audit.md failed to load. "
     'Only cite text in <Retrieved_Context>. Return ONLY {"gaps": [], "needs_more_context": false}'
@@ -149,9 +264,17 @@ async def _run_micro_audit(
         f"Name: {feature['name']}\n"
         f"Domain: {feature['risk_domain']}\n"
         f"Capabilities: {', '.join(feature.get('capabilities', []))}\n"
+        f"Triggered Actors: {', '.join(feature.get('triggered_actors', []) or [])}\n"
         f"Annex III Ref: {feature.get('annex_iii_ref', '')}\n"
         f"Description: {feature.get('description', '')}\n"
         f"Risk Indicators: {', '.join(feature.get('risk_indicators', []))}"
+    )
+
+    # Lane D: pre-resolved obligation summaries (per actor × per article) — primary grounding.
+    obligations_text = _build_obligations_context(feature, chunks)
+    obligations_block = (
+        f"<Obligations>\n{obligations_text}\n</Obligations>\n\n"
+        if obligations_text else ""
     )
 
     response = await call_with_retry(
@@ -163,6 +286,7 @@ async def _run_micro_audit(
                 "role": "user",
                 "content": (
                     f"<System_Feature>\n{feature_desc}\n</System_Feature>\n\n"
+                    f"{obligations_block}"
                     f"<Retrieved_Context>\n{legal_text}\n</Retrieved_Context>\n\n"
                     "Perform gap analysis for this single feature. "
                     "Return ONLY JSON: {\"gaps\": [...], \"needs_more_context\": false}"
@@ -188,6 +312,9 @@ async def _run_micro_audit(
             ref = _build_legal_reference(r)
             if ref is not None:
                 refs.append(ref)
+        obligation_ids = [
+            str(oid) for oid in (g.get("obligation_ids") or []) if isinstance(oid, (str, int))
+        ]
         gap = ComplianceGap(
             id=g.get("id", f"gap-{len(gaps)+1:02d}"),
             severity=g.get("severity", "medium"),
@@ -198,6 +325,7 @@ async def _run_micro_audit(
             confidence=g.get("confidence", 0.5),
             references=refs,
             needs_more_context=False,
+            obligation_ids=obligation_ids,
         )
         # validate_references — discard gaps with hallucinated citations
         try:
@@ -260,6 +388,9 @@ async def _run_topology_audit(
             ref = _build_legal_reference(r)
             if ref is not None:
                 refs.append(ref)
+        obligation_ids = [
+            str(oid) for oid in (g.get("obligation_ids") or []) if isinstance(oid, (str, int))
+        ]
         gaps.append(ComplianceGap(
             id=g.get("id", f"emergent-{len(gaps)+1:02d}"),
             severity=g.get("severity", "high"),
@@ -270,6 +401,7 @@ async def _run_topology_audit(
             confidence=g.get("confidence", 0.7),
             references=refs,
             emergent_risk=True,
+            obligation_ids=obligation_ids,
         ))
 
     return gaps

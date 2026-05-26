@@ -34,6 +34,11 @@ class ComplianceGap(BaseModel):
     verified_references: bool = False
     # True for gaps produced by Topology Auditor (cross-feature emergent risks)
     emergent_risk: bool = False
+    # Lane D (rag-data-and-graph-alignment): obligation entry ids this gap is
+    # grounded in (from obligations.json). Empty list when gap was grounded
+    # only in chunk text (soft-degrade fallback when no obligation entries
+    # exist for the cited article).
+    obligation_ids: list[str] = Field(default_factory=list)
 
 
 class ReportSummary(BaseModel):
