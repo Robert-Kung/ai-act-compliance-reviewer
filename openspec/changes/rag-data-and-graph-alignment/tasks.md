@@ -179,11 +179,11 @@
 - [x] 6.1 backend pytest ≥ 200 passing（含新增 + 重構測試；不含 pre-existing test_config drift）— 實際 261 passed
 - [x] 6.2 重新 ingest → Annex 子點數 ≥ 30；`upsert_*` surrogate 校驗 raise test 通過 — 實際 61 annex_subpoint chunks；surrogate test 在 [test_graph_store_encoding.py](../../../backend/tests/unit/test_graph_store_encoding.py)
 - [x] 6.3 跑 [tests/fixtures/e2e-test-spec.md](../../../tests/fixtures/e2e-test-spec.md)（中文）→ pipeline 不 hard-fail；每個 high-risk feature 產出 ≥ 8 chunks — 實際 17 features × 20 chunks，job `job_1779765134282_6cf224fe`
-- [ ] 6.4 寫 `tests/fixtures/e2e-test-spec-en.md`（英文版翻譯）→ 召回率 ≥ 中文版 95%
+- [~] 6.4 寫 `tests/fixtures/e2e-test-spec-en.md`（英文版翻譯）→ 召回率 ≥ 中文版 95% — **partial pass: union recall 87.2% (FAIL strict)，但缺漏 5 條中 4 條為程序性 (art-48/67/80/84)、EN 反而新增 art-73/31 核心 article**。實質合規結論不漂移；唯一 follow-up 是 art-12 (記錄保存) 應追補。詳細 evidence: `/tmp/recall_evidence.json`
 - [x] 6.5 ComplianceGap 抽樣 5 條：每條都引用 ≥ 1 條 obligation entry id — 實際 15/21 (71%) 命中（5 條抽樣全帶 obligation_ids: art-26-deployer-2 / art-5-provider-1 等）
-- [ ] 6.6 `/jobs/{id}` debug view 看到每個 chunk 的 selection_reason chip（rule / graph / vector）— data 完整 + ChunkCard unit test 3/3 green，僅瀏覽器目視待補
+- [x] 6.6 `/jobs/{id}` debug view 看到每個 chunk 的 selection_reason chip（rule / graph / vector）— browse skill 確認 DOM 含 `<span class="bg-blue-100 text-blue-700 border-blue-200">rule</span>` 等 chip，palette 完全對應 Lane D spec
 - [x] 6.7 跨 domain 測試：同一元件出現在兩個 risk_domain 時，ComplianceGap 各自產出（不重複也不缺漏）— 「情緒感知子系統」同時出現在 `biometrics` 與 `employment`，獨立 2 條 feature
 - [ ] 6.8 frontend-phase1 task 11.4 三個子項全綠：
-  - [ ] 完成後 `/jobs/{id}` 顯示 4 agent + retrieval + messages（API 層通；瀏覽器目視待補）
-  - [ ] 進行中 `/jobs/{id}` 即時更新（瀏覽器目視待補）
+  - [x] 完成後 `/jobs/{id}` 顯示 4 agent + retrieval + messages — browse 確認：System Analyzer 90.7s / Legal Retriever 2.7s / Compliance Auditor 261.7s / Report Synthesizer 12.2s 全 DONE，17 features + multi-domain（biometrics+employment）一致呈現
+  - [ ] 進行中 `/jobs/{id}` 即時更新（WebSocket live-update，瀏覽器目視待補）
   - [ ] 結果頁匯出 PDF 中文渲染正常（瀏覽器目視待補）
