@@ -20,7 +20,8 @@ For each AI component found, output a JSON object with:
     ["High-Risk AI System", "Biometric Identification", "Remote Biometric Identification",
      "Emotion Recognition", "Risk Management System", "Human Oversight",
      "Transparency Obligation", "Fundamental Rights", "Prohibited AI Practice",
-     "Accuracy and Robustness", "Post-Market Monitoring"]
+     "Accuracy and Robustness", "Post-Market Monitoring",
+     "General-Purpose AI Model", "Systemic Risk", "Conformity Assessment", "CE Marking"]
   Pick only concepts that genuinely apply to this component. Unknown / made-up values will be dropped.
 - triggered_actors: array of zero or more values from this fixed enum:
     ["provider", "deployer", "user", "authority"]

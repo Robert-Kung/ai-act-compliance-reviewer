@@ -104,12 +104,19 @@ async def hybrid_search(
     reranked: list[LegalChunk] = []
     if union_ids:
         reranked = await vector_reranker.rerank(
-            query=query, article_ids=union_ids, top_k=top_k
+            query=query, article_ids=union_ids, top_k=top_k, min_score=min_score
         )
 
     # Reapply first-wins reason: rule/graph trumps vector_rerank.
+    # Chunks carry both `node_id` (the chunk id, e.g. "art-5-p1") and `article_id`
+    # (the parent article, "art-5"). The rule/graph layers populate `reason_by_id`
+    # with article-level ids, so the lookup must try `article_id` first; Annex /
+    # Definition chunks (where chunk_id IS the rule-set id) match via node_id.
     for chunk in reranked:
-        first_reason = reason_by_id.get(chunk["node_id"])
+        first_reason = (
+            reason_by_id.get(chunk.get("article_id", "") or "")
+            or reason_by_id.get(chunk["node_id"])
+        )
         if first_reason:
             chunk["selection_reason"] = first_reason
 
@@ -129,7 +136,7 @@ async def hybrid_search(
                 seen.add(c["node_id"])
                 reranked.append(c)
 
-    return reranked
+    return reranked[:top_k]
 
 
 async def _empty_list() -> list:
@@ -144,8 +151,9 @@ async def _vector_fallback(
 ) -> list[LegalChunk]:
     """Whole-KB hybrid (dense + sparse RRF), no filter. Tags `vector_fallback`."""
     raw = await _hybrid_vector_search(query, top_k=top_k, min_score=min_score)
-    return [
-        LegalChunk(
+    out: list[LegalChunk] = []
+    for h in raw:
+        chunk: LegalChunk = LegalChunk(
             node_id=h.get("node_id", ""),
             article=h.get("article", ""),
             text=h.get("text", ""),
@@ -153,8 +161,11 @@ async def _vector_fallback(
             related_nodes=h.get("related_nodes", []) or [],
             selection_reason="vector_fallback",
         )
-        for h in raw
-    ]
+        article_id = h.get("article_id")
+        if isinstance(article_id, str) and article_id:
+            chunk["article_id"] = article_id
+        out.append(chunk)
+    return out
 
 
 async def _hybrid_vector_search(
@@ -197,6 +208,7 @@ async def _hybrid_vector_search(
             {
                 "node_id": h.payload.get("chunk_id", ""),
                 "article": h.payload.get("title", ""),
+                "article_id": h.payload.get("article_id", ""),
                 "text": h.payload.get("text", ""),
                 "relevance_score": h.score,
                 "related_nodes": h.payload.get("related_nodes", []),

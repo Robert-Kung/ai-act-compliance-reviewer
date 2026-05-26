@@ -96,14 +96,16 @@ async def rerank(
         if h.score < min_score:
             continue
         payload = h.payload or {}
-        out.append(
-            LegalChunk(
-                node_id=payload.get("chunk_id", "") or "",
-                article=payload.get("title", "") or "",
-                text=payload.get("text", "") or "",
-                relevance_score=float(h.score),
-                related_nodes=payload.get("related_nodes", []) or [],
-                selection_reason="vector_rerank",
-            )
+        chunk: LegalChunk = LegalChunk(
+            node_id=payload.get("chunk_id", "") or "",
+            article=payload.get("title", "") or "",
+            text=payload.get("text", "") or "",
+            relevance_score=float(h.score),
+            related_nodes=payload.get("related_nodes", []) or [],
+            selection_reason="vector_rerank",
         )
+        article_id = payload.get("article_id")
+        if isinstance(article_id, str) and article_id:
+            chunk["article_id"] = article_id
+        out.append(chunk)
     return out

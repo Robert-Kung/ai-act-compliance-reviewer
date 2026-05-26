@@ -12,6 +12,7 @@ Pass 2 — Topology Auditor (sequential):
 
 import asyncio
 import json
+import re
 from pathlib import Path
 
 import structlog
@@ -59,6 +60,54 @@ def _obligation_entry_id(entry: object) -> str:
     if isinstance(entry, dict):
         return str(entry.get("id", ""))
     return str(getattr(entry, "id", "") or "")
+
+
+def _known_obligation_ids() -> set[str]:
+    """Return the full set of obligation entry ids from metadata_store.
+
+    Used to reject LLM-fabricated obligation_ids (plausible but non-existent).
+    Returns an empty set if metadata_store is unavailable, in which case we
+    skip validation to avoid blocking the audit entirely.
+    """
+    try:
+        from app.rag import metadata_store  # type: ignore[attr-defined]
+    except Exception:
+        return set()
+    ids: set[str] = set()
+    for entries in metadata_store._OBLIGATIONS_INDEX.values():  # noqa: SLF001
+        for e in entries:
+            eid = _obligation_entry_id(e)
+            if eid:
+                ids.add(eid)
+    return ids
+
+
+_KNOWN_OBLIGATION_IDS_CACHE: set[str] | None = None
+
+
+def _validate_obligation_ids(raw: object) -> list[str]:
+    """Filter LLM-emitted obligation_ids against the known set from obligations.json.
+
+    Unknown ids are dropped with a structlog.warning. If the known set is empty
+    (metadata_store unavailable), accept everything to fail-open rather than
+    blocking the audit.
+    """
+    global _KNOWN_OBLIGATION_IDS_CACHE
+    if _KNOWN_OBLIGATION_IDS_CACHE is None:
+        _KNOWN_OBLIGATION_IDS_CACHE = _known_obligation_ids()
+    known = _KNOWN_OBLIGATION_IDS_CACHE
+    candidates = [
+        str(oid) for oid in (raw or []) if isinstance(oid, (str, int))
+    ]
+    if not known:
+        return candidates
+    valid: list[str] = []
+    for oid in candidates:
+        if oid in known:
+            valid.append(oid)
+        else:
+            _log.warning("obligation_id_unknown", obligation_id=oid)
+    return valid
 
 
 def _obligation_entry_summary(entry: object) -> str:
@@ -122,24 +171,30 @@ def _build_obligations_context(
 TRIGGERED_ACTORS_ENUM_FALLBACK: tuple[str, ...] = ("provider", "deployer", "user", "authority")
 
 
+_ARTICLE_PREFIX_RE = re.compile(r"^(art-\d+)(?:-|$)")
+
+
 def _article_id_for_chunk(chunk: LegalChunk) -> str:
     """Best-effort extraction of an obligations-keyable article id from a chunk.
 
     Strategy:
-      1. If the chunk's `node_id` already looks like an article id ("art-13"),
-         use it verbatim.
-      2. Otherwise, strip everything from "-para" / "-point" / "-sub" onwards
-         (e.g. "art-13-para-2" → "art-13"). This matches the obligations.json
-         keying convention (`article_id` is always `art-N` form).
+      1. Prefer the Qdrant payload's `article_id` (set by vector_reranker /
+         hybrid_retriever for Article paragraph chunks).
+      2. Fall back to regex-stripping the chunk_id suffix. Ingestion emits
+         `art-{N}-p{n}` / `-pt-{label}` / `-def-{n}` for sub-elements; we
+         capture the `art-{N}` prefix to match the obligations.json key.
+      3. For Annex / Definition / standalone Article chunks where the chunk_id
+         already IS the obligations key (e.g. `annex-iii-1`), return it verbatim.
     """
+    article_id = (chunk.get("article_id") or "").strip()
+    if article_id:
+        return article_id
     node_id = (chunk.get("node_id") or "").strip()
     if not node_id:
         return ""
-    # Trim known sub-element suffixes
-    for sep in ("-para", "-point", "-sub"):
-        idx = node_id.find(sep)
-        if idx > 0:
-            return node_id[:idx]
+    m = _ARTICLE_PREFIX_RE.match(node_id)
+    if m:
+        return m.group(1)
     return node_id
 
 _MICRO_AUDIT_HARDCODED = (
@@ -312,9 +367,7 @@ async def _run_micro_audit(
             ref = _build_legal_reference(r)
             if ref is not None:
                 refs.append(ref)
-        obligation_ids = [
-            str(oid) for oid in (g.get("obligation_ids") or []) if isinstance(oid, (str, int))
-        ]
+        obligation_ids = _validate_obligation_ids(g.get("obligation_ids"))
         gap = ComplianceGap(
             id=g.get("id", f"gap-{len(gaps)+1:02d}"),
             severity=g.get("severity", "medium"),
@@ -388,9 +441,7 @@ async def _run_topology_audit(
             ref = _build_legal_reference(r)
             if ref is not None:
                 refs.append(ref)
-        obligation_ids = [
-            str(oid) for oid in (g.get("obligation_ids") or []) if isinstance(oid, (str, int))
-        ]
+        obligation_ids = _validate_obligation_ids(g.get("obligation_ids"))
         gaps.append(ComplianceGap(
             id=g.get("id", f"emergent-{len(gaps)+1:02d}"),
             severity=g.get("severity", "high"),

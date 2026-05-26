@@ -42,9 +42,15 @@ async def articles_for_actor(actor: str) -> set[str]:
 
 
 async def expand_from_articles(article_ids: set[str], hops: int = 1) -> set[str]:
-    """REFERENCES expansion limited to Article + Annex labels (excludes Concept/Actor)."""
+    """REFERENCES expansion limited to Article + Annex labels (excludes Concept/Actor).
+
+    Raises ValueError for out-of-range `hops` (programmer error — fail loud); all
+    other Neo4j failures soft-degrade to an empty set with a warning.
+    """
     if not article_ids:
         return set()
+    if not (1 <= hops <= 3):
+        raise ValueError(f"hops must be 1-3, got {hops}")
     try:
         from app.rag.graph_store import expand_articles_via_references
 

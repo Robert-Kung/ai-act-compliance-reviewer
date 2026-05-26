@@ -120,10 +120,27 @@ class TestArticleIdForChunk:
         assert _article_id_for_chunk(_chunk("art-13")) == "art-13"
 
     def test_paragraph_suffix_stripped(self):
-        assert _article_id_for_chunk(_chunk("art-13-para-2")) == "art-13"
+        # Production ingestion emits `art-{id}-p{n}` (ingestion.py:196).
+        assert _article_id_for_chunk(_chunk("art-13-p2")) == "art-13"
 
     def test_point_suffix_stripped(self):
-        assert _article_id_for_chunk(_chunk("art-5-point-1a")) == "art-5"
+        # Production ingestion emits `art-{id}-pt-{label}` (ingestion.py:326).
+        assert _article_id_for_chunk(_chunk("art-5-pt-1a")) == "art-5"
+
+    def test_definition_suffix_stripped(self):
+        # Production ingestion emits `art-{id}-def-{n}` (ingestion.py:238).
+        assert _article_id_for_chunk(_chunk("art-5-def-1")) == "art-5"
+
+    def test_article_id_payload_wins_over_node_id(self):
+        # vector_reranker / hybrid_retriever now plumb `article_id` from Qdrant
+        # payload. When present it MUST be preferred over chunk_id parsing.
+        chunk = _chunk("art-99-p7")
+        chunk["article_id"] = "art-99"
+        assert _article_id_for_chunk(chunk) == "art-99"
+
+    def test_annex_subpoint_returned_verbatim(self):
+        # Annex subpoint chunk_ids (annex-iii-1) ARE the obligations key.
+        assert _article_id_for_chunk(_chunk("annex-iii-1")) == "annex-iii-1"
 
     def test_empty_node_id(self):
         chunk = _chunk("")

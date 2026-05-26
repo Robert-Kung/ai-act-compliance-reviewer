@@ -37,6 +37,10 @@ LEGAL_CONCEPTS_ENUM: tuple[str, ...] = (
     "Prohibited AI Practice",
     "Accuracy and Robustness",
     "Post-Market Monitoring",
+    "General-Purpose AI Model",
+    "Systemic Risk",
+    "Conformity Assessment",
+    "CE Marking",
 )
 TRIGGERED_ACTORS_ENUM: tuple[str, ...] = ("provider", "deployer", "user", "authority")
 

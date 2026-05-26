@@ -69,6 +69,9 @@ class LegalChunk(TypedDict):
     related_nodes: list[str]
     # Lane C (rag-data-and-graph-alignment): which retrieval stage selected this chunk.
     selection_reason: NotRequired[SelectionReason]
+    # Parent article id from the Qdrant payload (e.g. "art-5" for chunk "art-5-p1").
+    # Annex / Definition chunks may omit this — fall back to node_id.
+    article_id: NotRequired[str]
 
 
 class ComplianceState(TypedDict):
