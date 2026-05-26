@@ -70,38 +70,28 @@ class TestLegalOntologyMapper:
 
 
 class TestQueryGeneration:
-    def test_generates_three_queries(self):
+    """Lane C simplification (tasks.md 3.5.2): `_generate_queries` returns ONE
+    technical query — ontology + domain logic moved into metadata_store / rule
+    layer. Kept as a list of length 1 for back-compat with old call sites.
+    """
+
+    def test_generates_single_technical_query(self):
         feature = make_feature(
             "CV Screening System",
             "employment",
-            annex_ref="III.4.1",
+            description="Screens candidate CVs and ranks applicants.",
         )
         queries = _generate_queries(feature)
-        assert len(queries) == 3
+        assert len(queries) == 1
+        assert "CV Screening System" in queries[0]
+        assert "Screens candidate CVs" in queries[0]
 
-    def test_first_query_is_technical(self):
-        feature = make_feature("Face Recognition Module", "biometrics")
-        queries = _generate_queries(feature)
-        assert "Face Recognition Module" in queries[0]
-
-    def test_second_query_uses_eu_act_vocabulary(self):
-        feature = make_feature(
-            "recruitment screening",
-            "employment",
-            annex_ref="III.4.1",
-        )
-        queries = _generate_queries(feature)
-        assert "EU AI Act" in queries[1] or "compliance" in queries[1]
-
-    def test_third_query_uses_annex_ref(self):
-        feature = make_feature("Hiring Tool", "employment", annex_ref="III.4.1")
-        queries = _generate_queries(feature)
-        assert "III.4.1" in queries[2] or "Annex III" in queries[2]
-
-    def test_third_query_falls_back_to_article_13_without_annex_ref(self):
-        feature = make_feature("Generic AI", "general_purpose", annex_ref="")
-        queries = _generate_queries(feature)
-        assert "Article 13" in queries[2] or "transparency" in queries[2]
+    def test_description_truncated_at_200_chars(self):
+        long_desc = "x" * 500
+        feature = make_feature("Big Feature", "biometrics", description=long_desc)
+        q = _generate_queries(feature)[0]
+        # name + space + 200 chars of description
+        assert q == f"Big Feature {'x' * 200}"
 
 
 class TestAnnexIIIDomains:

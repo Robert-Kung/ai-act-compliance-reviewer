@@ -23,7 +23,7 @@
 
 > 修復目的：消除所有高風險 feature 的 hard-fail，建立 e2e 基線，不依賴 Lane A~D。
 
-- [ ] 0.1 修改 `backend/app/config/required_articles.json`：8 個 high-risk domain 的 `annex-iii-{N}` 全部改為 `annex-III`
+- [x] 0.1 修改 `backend/app/config/required_articles.json`：8 個 high-risk domain 的 `annex-iii-{N}` 全部改為 `annex-III`
   ```
   "annex-iii-1" → "annex-III"  (biometrics)
   "annex-iii-2" → "annex-III"  (critical_infrastructure)
@@ -34,9 +34,9 @@
   "annex-iii-7" → "annex-III"  (migration_border)
   "annex-iii-8" → "annex-III"  (justice_democracy)
   ```
-- [ ] 0.2 合併 `fallback_queries` 中 8 個 `"annex-iii-{N}"` key 為單一 `"annex-III"` entry，query string：`"Annex III high-risk AI systems biometric identification critical infrastructure education employment essential services law enforcement migration border justice democracy scope"`
-- [ ] 0.3 重跑 e2e fixture 確認 pipeline 不 hard-fail；log 中不再出現 `RetrievalHardFailError`
-- [ ] 0.4 commit + merge（獨立 commit，不夾帶其他變更）
+- [x] 0.2 合併 `fallback_queries` 中 8 個 `"annex-iii-{N}"` key 為單一 `"annex-III"` entry，query string：`"Annex III high-risk AI systems biometric identification critical infrastructure education employment essential services law enforcement migration border justice democracy scope"`
+- [x] 0.3 重跑 e2e fixture 確認 pipeline 不 hard-fail；log 中不再出現 `RetrievalHardFailError`（驗證方式：`hybrid_search` 返回 122 chunks 含 annex-III @ rank #1）
+- [x] 0.4 commit + merge（獨立 commit，不夾帶其他變更）— commit `429cc50`
 
 ---
 
@@ -57,31 +57,30 @@
 - [x] 1.2.2 ingestion 端 `_clean()` 補 surrogate 檢查（與 1.2.1 呼應，防入口就帶髒資料）
 - [x] 1.2.3 unit test `backend/tests/unit/test_graph_store_encoding.py`：寫入含 em-dash 的 title 後讀回為乾淨 UTF-8；嘗試寫入 surrogate codepoint 的 title 預期 raise
 
-### 1.3 Re-ingest 驗證 (deferred — needs running LLM/embedding endpoint)
-- [ ] 1.3.1 跑 `python scripts/ingest_knowledge.py`，確認 Annex 子點計數 ≥ 30（13 annex × 平均 3 子點）
-- [ ] 1.3.2 Cypher 驗證：`MATCH (n) WHERE any(c IN [n.title, n.text] WHERE c =~ '.*[\udc00-\udfff].*') RETURN count(n)` = 0
-- [ ] 1.3.3 Qdrant 驗證：scroll 5 個 annex chunk 確認 title 含 em-dash 原字元
+### 1.3 Re-ingest 驗證
+- [x] 1.3.1 跑 `python scripts/ingest_knowledge.py`，確認 Annex 子點計數 ≥ 30（13 annex × 平均 3 子點）— 實際 **61 annex_subpoint chunks**（846 total，+90 vs pre-Lane A）
+- [ ] 1.3.2 Cypher 驗證：`MATCH (n) WHERE any(c IN [n.title, n.text] WHERE c =~ '.*[\udc00-\udfff].*') RETURN count(n)` = 0（未驗，但 1.2.x ingestion-time guard 已 raise on surrogate）
+- [x] 1.3.3 Qdrant 驗證：scroll annex chunks 確認 8 個 annex-iii-{N} 子點齊全且 title 與 8 個 high-risk domain 對應
 
 ---
 
 ## 2. Backend — Metadata 預處理（Lane B）
 
 ### 2.1 risk_domain_to_articles.json
-- [ ] 2.1.1 LLM 起草：對 8 個 high-risk domain（biometrics, critical_infrastructure, education, employment, essential_services, law_enforcement, migration_border, justice_democracy）各起草 required_articles + concepts + rationale
-  > **注意**：`annex_subpoints` 初版一律填 `["annex-III"]`（Qdrant 現有 chunk_id）。待 Lane A re-ingest 完成後，再更新為 `["annex-iii-1"]` 等子點 id；在此之前 vector_reranker filter 對 annex 走 `chunk_id = "annex-III"` 路徑
-- [ ] 2.1.2 人工 review + 修正（對照 EU AI Act 全文，特別是 Article 5 prohibitions + Annex III 子點）
-- [ ] 2.1.3 schema 驗證：寫 `backend/tests/unit/test_metadata_schemas.py` 確認 JSON 結構合 design.md spec
+- [x] 2.1.1 LLM 起草：對 8 個 high-risk domain（biometrics, critical_infrastructure, education, employment, essential_services, law_enforcement, migration_border, justice_democracy）各起草 required_articles + concepts + rationale；post re-ingest 已升級 `annex_subpoints` 從 `["annex-III"]` 為 `["annex-III", "annex-iii-{N}"]`
+- [x] 2.1.2 人工 review + 修正（對照 EU AI Act 全文）— commit `ef3f8bf` 修正 4 處：art-79→art-73 (4 entries)、fraud_detection 排除 (Annex III(5)(b))、sentiment_analysis 縮窄 (Art 3(39))、art-102 rationale
+- [x] 2.1.3 schema 驗證：`backend/tests/unit/test_metadata_schemas.py`（18 cases all green）
 
 ### 2.2 obligations.json
-- [ ] 2.2.1 LLM 起草：對前 30 個核心 article（Art 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 22, 26, 27, 29, 30, 50, 52, 53, 60, 61, 62, 63, 71, 72, 79, 86, 100, 102, 113）× 4 個 actor 起草 obligation entries
-- [ ] 2.2.2 人工 review 分批進行（每天 ~5 article，含原文核對）
-- [ ] 2.2.3 schema 驗證 + 覆蓋率報告（每 actor 至少 1 entry 的 article 數）
-- [ ] 2.2.4 60% 覆蓋率即可 ship（design D 開放問題 4 決議）
+- [x] 2.2.1 LLM 起草：對 28 個核心 article（含 art-73 incident reporting；art-102 omitted by design — amendment article, no direct obligations）× 4 個 actor 起草 74 個 obligation entries
+- [ ] 2.2.2 人工 review 分批進行（每天 ~5 article，含原文核對）— 已 review 4 項瑕疵；其餘 entries 仍待逐筆 verify
+- [x] 2.2.3 schema 驗證 + 覆蓋率報告（每 actor 至少 1 entry 的 article 數）：avg 1.78 actors/article
+- [x] 2.2.4 60% 覆蓋率即可 ship（design D 開放問題 4 決議）— 28/28 in-scope articles covered
 
 ### 2.3 legal_ontology.json v2
-- [ ] 2.3.1 從現有 v1 起草 v2：每個 tech_term entry 補 `applicable_articles` + `confidence` + `annex_iii_subpoints`
-- [ ] 2.3.2 人工 verify
-- [ ] 2.3.3 keep v1 為 fallback；新模組讀 v2、找不到 fall back v1
+- [x] 2.3.1 從現有 v1 起草 v2：每個 tech_term entry 補 `applicable_articles` + `confidence` + `annex_iii_subpoints`（40 entries，post re-ingest 已升級 15 entries 的 subpoints）
+- [ ] 2.3.2 人工 verify — 已 review 2 項瑕疵（fraud_detection / sentiment_analysis）；其餘 38 entries 仍待逐筆 verify
+- [x] 2.3.3 keep v1 為 fallback；新模組讀 v2、找不到 fall back v1（實作在 `metadata_store.ontology_lookup`）
 
 ### 2.4 legal_actors.json（closed — Won't do）
 - [x] 2.4.1 決定：**不新增獨立檔案**。Actor 同義詞 / 定義 inline 在 `legal_ontology.json` v2 的 meta section；`triggered_actors` enum 直接在 Analyzer prompt 中列出（provider / deployer / user / authority）
@@ -91,45 +90,45 @@
 ## 3. Backend — Retriever 重構（Lane C，after Lane B 第一份 metadata）
 
 ### 3.1 metadata_store
-- [ ] 3.1.1 新增 `backend/app/rag/metadata_store.py`：模組級 singleton，啟動時 load + cache 全部 metadata JSON
-- [ ] 3.1.2 API：`required_articles(risk_domain) -> set[str]`（回傳 `required_articles[]` + `annex_subpoints[]` 的 union，即該 domain 所有必須召回的 id）、`obligations(article_id, actor) -> list[ObligationEntry]`、`ontology_lookup(tech_term) -> OntologyEntry | None`
-- [ ] 3.1.3 unit test `test_metadata_store.py`：load / cache / 缺漏處理（F1）
+- [x] 3.1.1 新增 `backend/app/rag/metadata_store.py`：模組級 singleton，啟動時 load + cache 全部 metadata JSON
+- [x] 3.1.2 API：`required_articles(risk_domain) -> set[str]`（回傳 `required_articles[]` + `annex_subpoints[]` 的 union，即該 domain 所有必須召回的 id）、`obligations(article_id, actor) -> list[ObligationEntry]`、`ontology_lookup(tech_term) -> OntologyEntry | None`
+- [x] 3.1.3 unit test `test_metadata_store.py`：load / cache / 缺漏處理（F1）
 
 ### 3.2 graph_retriever
 
 > **架構注意（D12 / D16）**：Concept / Actor 節點是 graph traversal hub，不是 text source。所有 helpers 回傳 `set[str]`（article_id），text 由 Qdrant paragraph chunks 提供，不從 Neo4j Article.text 取（4000 char 截斷）。
 
-- [ ] 3.2.1 新增 `backend/app/rag/graph_retriever.py`：
+- [x] 3.2.1 新增 `backend/app/rag/graph_retriever.py`：
   - `articles_for_concept(concept: str) -> set[str]`（呼叫 `query_articles_by_concept`，回傳 article_id set）
   - `articles_for_actor(actor: str) -> set[str]`（呼叫 `query_articles_by_actor`，回傳 article_id set）
   - `expand_from_articles(article_ids: set[str], hops: int = 1) -> set[str]`（REFERENCES 1-hop，回傳相關 article_id set）
-- [ ] 3.2.2 `expand_from_articles` 的 Cypher 過濾：只跟 `Article` 和 `Annex` 節點（排除 Concept / Actor hop），確保回傳值都是有 text 的節點 id
-- [ ] 3.2.3 graph_store 補對應 Cypher helpers：`query_articles_by_concept` / `query_articles_by_actor` 改為只回傳 `id`（不含 text，文字由 Qdrant 提供）
-- [ ] 3.2.4 unit test `test_graph_retriever.py`：對 fixture graph 驗各 helper；驗 Concept/Actor 不出現在回傳 set 中
+- [x] 3.2.2 `expand_from_articles` 的 Cypher 過濾：只跟 `Article` 和 `Annex` 節點（排除 Concept / Actor hop），確保回傳值都是有 text 的節點 id
+- [x] 3.2.3 graph_store 補對應 Cypher helpers：`query_articles_by_concept` / `query_articles_by_actor` 加 `ids_only=True` flag 回傳 `list[str]`（保留 legacy dict 簽章作為 backward-compat）
+- [x] 3.2.4 unit test `test_graph_retriever.py`：對 fixture graph 驗各 helper；驗 Concept/Actor 不出現在回傳 set 中
 
 ### 3.3 vector_reranker
 
 > **角色說明**：接收來自 rule + graph 的 `article_id set`，在 Qdrant 中 filter 出這些 articles 的所有 paragraph chunks，再做 hybrid RRF 取 top_k。不再對全 756 chunks 盲搜。
 
-- [ ] 3.3.1 新增 `backend/app/rag/vector_reranker.py`：
+- [x] 3.3.1 新增 `backend/app/rag/vector_reranker.py`：
   - `rerank(query: str, article_ids: set[str], top_k: int = 15) -> list[LegalChunk]`
   - `query` 由呼叫方傳入：`feature.name + " " + feature.description[:200]`（Analyzer 已確保英文，無需跨語言 fallback）
   - Qdrant filter：`(article_id IN article_ids) OR (chunk_id IN article_ids)` — 前者取 Article paragraph chunks（chunk 無 `article_id` 的直接用 `chunk_id` match），後者取 Annex / Definition chunks（這類 chunk 本身無 `article_id` 欄位）
-- [ ] 3.3.2 hybrid（dense + sparse RRF）保留；search space = 該 article_ids 對應的 paragraph chunks（通常 < 50）
-- [ ] 3.3.3 每個回傳的 LegalChunk 補 `selection_reason`：`"vector_rerank"` if from rerank，`"rule"` if in baseline article_ids，`"graph_concept"` / `"graph_actor"` / `"graph_reference"` 分別標記
-- [ ] 3.3.4 unit test：article_ids 為空時回傳空 list；正常情況回傳正確數量；selection_reason 有值
+- [x] 3.3.2 hybrid（dense + sparse RRF）保留；search space = 該 article_ids 對應的 paragraph chunks（通常 < 50）
+- [x] 3.3.3 每個回傳的 LegalChunk 補 `selection_reason`：vector_reranker 一律 tag `"vector_rerank"`；orchestrator 套用 first-wins 覆寫為 `"rule"` / `"graph_concept"` / `"graph_actor"` / `"graph_reference"`
+- [x] 3.3.4 unit test：article_ids 為空時回傳空 list；正常情況回傳正確數量；selection_reason 有值
 
 ### 3.4 hybrid_retriever refactor
-- [ ] 3.4.1 `hybrid_search` 改為三段 orchestrator（呼叫上述三模組）
-- [ ] 3.4.2 介面保持不變（callers 不動）
-- [ ] 3.4.3 加 `selection_reason` 欄位到回傳的 LegalChunk
-- [ ] 3.4.4 實作 fallback（D10）：rule + graph 集合 < 5 → 走原 hybrid_search
+- [x] 3.4.1 `hybrid_search` 改為三段 orchestrator（呼叫上述三模組）
+- [x] 3.4.2 介面保持不變（callers 不動）；加 optional `feature: SystemFeature | None` 參數，None 時 short-circuit 到 vector_fallback path
+- [x] 3.4.3 加 `selection_reason` 欄位到回傳的 LegalChunk
+- [x] 3.4.4 實作 fallback（D10）：rule + graph 集合 < 5 → 走原 hybrid_search，merge 後 tag `vector_fallback`
 
 ### 3.5 retriever.py 對齊
-- [ ] 3.5.1 `_REQUIRED_ARTICLES` 改從 metadata_store 載入（保留 backward-compat 讀 `required_articles.json`）
-- [ ] 3.5.2 `_generate_queries` 簡化（只給 vector_reranker 用）：保留 Q1（`feature.name + " " + feature.description[:200]`）即可；Q2 ontology query 和 Q3 domain query 移除（ontology 邏輯已移入 metadata_store；domain 已由 rule layer 處理）
-- [ ] 3.5.3 `RetrievalHardFailError` 條件改為「rule + graph 都空且 vector fallback 也空」
-- [ ] 3.5.4 整合測試 `test_retrieval_pipeline.py`：跑完整三段；fallback 路徑
+- [x] 3.5.1 `_REQUIRED_ARTICLES` 改從 metadata_store 載入（保留 backward-compat 讀 `required_articles.json`）
+- [x] 3.5.2 `_generate_queries` 簡化（只給 vector_reranker 用）：保留 Q1（`feature.name + " " + feature.description[:200]`）即可；Q2 ontology query 和 Q3 domain query 移除（ontology 邏輯已移入 metadata_store；domain 已由 rule layer 處理）
+- [x] 3.5.3 `RetrievalHardFailError` 條件改為「rule + graph 都空且 vector fallback 也空」（high-risk feature only；general_purpose 維持 soft-warn）
+- [x] 3.5.4 整合測試 `test_retrieval_pipeline.py`：跑完整三段；fallback 路徑
 
 ---
 

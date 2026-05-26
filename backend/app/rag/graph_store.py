@@ -281,10 +281,26 @@ async def query_related_nodes(node_id: str, hops: int = 2) -> list[dict]:
         return [record.data() async for record in result]
 
 
-async def query_articles_by_concept(concept_name: str) -> list[dict]:
-    """Return all articles that regulate a given concept."""
+async def query_articles_by_concept(
+    concept_name: str, *, ids_only: bool = False
+) -> list[dict] | list[str]:
+    """Return articles regulating a given concept.
+
+    Lane C (D16): `ids_only=True` returns `list[str]` of article ids — text comes
+    from Qdrant paragraph chunks, not Neo4j's truncated 4000-char Article.text.
+    Default keeps the legacy dict shape so existing callers do not break.
+    """
     driver = GraphStore().driver
     async with driver.session() as session:
+        if ids_only:
+            result = await session.run(
+                """
+                MATCH (a:Article)-[:REGULATES]->(c:Concept {name: $name})
+                RETURN a.id AS id
+                """,
+                name=concept_name,
+            )
+            return [record["id"] async for record in result if record["id"]]
         result = await session.run(
             """
             MATCH (a:Article)-[:REGULATES]->(c:Concept {name: $name})
@@ -295,10 +311,24 @@ async def query_articles_by_concept(concept_name: str) -> list[dict]:
         return [record.data() async for record in result]
 
 
-async def query_articles_by_actor(actor_name: str) -> list[dict]:
-    """Return all articles that impose obligations on a given actor."""
+async def query_articles_by_actor(
+    actor_name: str, *, ids_only: bool = False
+) -> list[dict] | list[str]:
+    """Return articles imposing obligations on a given actor.
+
+    Lane C: `ids_only=True` returns `list[str]` of article ids (see above).
+    """
     driver = GraphStore().driver
     async with driver.session() as session:
+        if ids_only:
+            result = await session.run(
+                """
+                MATCH (a:Article)-[:IMPOSES_OBLIGATION_ON]->(ac:Actor {name: $name})
+                RETURN a.id AS id
+                """,
+                name=actor_name,
+            )
+            return [record["id"] async for record in result if record["id"]]
         result = await session.run(
             """
             MATCH (a:Article)-[:IMPOSES_OBLIGATION_ON]->(ac:Actor {name: $name})
@@ -307,3 +337,28 @@ async def query_articles_by_actor(actor_name: str) -> list[dict]:
             name=actor_name,
         )
         return [record.data() async for record in result]
+
+
+async def expand_articles_via_references(
+    article_ids: set[str], hops: int = 1
+) -> list[str]:
+    """REFERENCES traversal restricted to Article + Annex labels.
+
+    Used by Lane C `graph_retriever.expand_from_articles`. Concept / Actor are
+    explicitly excluded — they are traversal hubs, not text sources (D12).
+    """
+    if not article_ids:
+        return []
+    if not (1 <= hops <= 3):
+        raise ValueError(f"hops must be 1-3, got {hops}")
+    driver = GraphStore().driver
+    query = f"""
+    MATCH (seed)
+    WHERE seed.id IN $ids AND (seed:Article OR seed:Annex)
+    MATCH (seed)-[:REFERENCES|REFERENCED_BY*1..{hops}]-(related)
+    WHERE (related:Article OR related:Annex) AND related.id IS NOT NULL
+    RETURN DISTINCT related.id AS id
+    """
+    async with driver.session() as session:
+        result = await session.run(query, ids=list(article_ids))
+        return [record["id"] async for record in result if record["id"]]

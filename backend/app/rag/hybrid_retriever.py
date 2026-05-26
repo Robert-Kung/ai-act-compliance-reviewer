@@ -1,126 +1,179 @@
-"""Hybrid retriever — Qdrant hybrid search (dense+BM25) + Neo4j graph expansion.
+"""Hybrid retriever — 3-stage metadata-first orchestrator (Lane C).
 
-Search pipeline:
-  1. Dense embed query → Qdrant cosine similarity (semantic)
-  2. Sparse BM25 query → Qdrant keyword match (exact terms like "Article 6(1)")
-  3. Fuse results with Reciprocal Rank Fusion (RRF)
-  4. Two-pass graph expansion:
-       Pass 1 — collect unique node_ids from vector results
-       Pass 2 — asyncio.gather over _graph_expand(nid) for each unique id
-  5. Merge, deduplicate, return enriched chunk list
+Pipeline:
+  1. Rule layer    → metadata_store.required_articles(feature.risk_domain)
+  2. Graph layer   → graph_retriever.articles_for_concept / _for_actor,
+                     then expand_from_articles(..., hops=1)
+  3. Vector rerank → vector_reranker.rerank(query, article_ids, top_k)
+
+Fallback (D10): if rule + graph union yields < 5 reranked chunks, fall back to
+the original whole-KB hybrid_search and tag chunks `selection_reason="vector_fallback"`.
+
+The legacy `hybrid_search(query, top_k, min_score)` signature is preserved so
+existing callers (debug endpoint, tests) keep working. When `feature=None` we
+short-circuit to vector_fallback — the only path that does not need a feature.
 """
 
+from __future__ import annotations
+
 import asyncio
-from typing import Any
+from typing import Any, Optional
 
 import structlog
 
-from app.services.orchestrator import LegalChunk
+from app.services.orchestrator import LegalChunk, SystemFeature
 
-logger = structlog.get_logger()
+logger = structlog.get_logger(__name__)
 
-# Module-level cap on concurrent Neo4j sessions across all in-flight requests.
-# Per-request Semaphore(10) only bounds a single request; under concurrent load
-# N requests × 10 sessions each would exhaust the driver pool silently.
-_NEO4J_SEM = asyncio.Semaphore(10)
+# Threshold: if rule + graph + rerank yields fewer than this many chunks,
+# we fall back to whole-KB hybrid search (D10).
+_FALLBACK_THRESHOLD = 5
 
 
 async def hybrid_search(
     query: str,
     top_k: int = 20,
     min_score: float = 0.005,
+    *,
+    feature: Optional[SystemFeature] = None,
 ) -> list[LegalChunk]:
+    """3-stage orchestrator. With `feature=None`, behaves as legacy whole-KB search.
+
+    Returns chunks with `selection_reason` ∈ {rule, graph_concept, graph_actor,
+    graph_reference, vector_rerank, vector_fallback}.
     """
-    Hybrid vector + sparse + graph search.
+    # Legacy callers (no feature context) → whole-KB vector fallback path.
+    if feature is None:
+        return await _vector_fallback(query, top_k=top_k, min_score=min_score)
 
-    Uses top_k=20 with min_score=0.005 floor filter (RRF score range compatible).
-    Qdrant RRF fused scores are rank-based: 1/(k+rank) with k=60; max ≈ 0.016 for 756 chunks.
-    score_threshold=0.40 would return zero results — use min_score instead.
+    from app.rag import graph_retriever, metadata_store, vector_reranker
 
-    Returns LegalChunk-compatible dicts (used by the Legal Retriever agent).
-    Falls back to empty list if vector / graph stores are not yet populated.
-    """
-    vector_results = await _hybrid_vector_search(query, top_k=top_k, min_score=min_score)
-    if not vector_results:
-        return []
+    risk_domain = feature.get("risk_domain", "") or ""
 
-    # Pass 1 — collect unique node IDs (preserving original order for dedup below)
-    unique_nids: list[str] = []
-    seen_for_expand: set[str] = set()
-    for hit in vector_results:
-        nid = hit.get("node_id", "")
-        if nid and nid not in seen_for_expand:
-            seen_for_expand.add(nid)
-            unique_nids.append(nid)
+    # ── Stage 1: Rule layer ───────────────────────────────────────────────────
+    rule_ids: set[str] = metadata_store.required_articles(risk_domain)
 
-    # Pass 2 — parallel graph expansion; _NEO4J_SEM caps total concurrent sessions globally
-    async def _expand_with_sem(nid: str) -> list[dict[str, Any]]:
-        async with _NEO4J_SEM:
-            return await _graph_expand(nid, hops=2)
+    # ── Stage 2: Graph layer ──────────────────────────────────────────────────
+    legal_concepts = feature.get("legal_concepts", []) or []  # Lane D field
+    triggered_actors = feature.get("triggered_actors", []) or []  # Lane D field
 
-    expansion_results = await asyncio.gather(
-        *[_expand_with_sem(nid) for nid in unique_nids],
-        return_exceptions=True,
+    concept_tasks = [graph_retriever.articles_for_concept(c) for c in legal_concepts]
+    actor_tasks = [graph_retriever.articles_for_actor(a) for a in triggered_actors]
+
+    concept_results, actor_results = await asyncio.gather(
+        asyncio.gather(*concept_tasks, return_exceptions=False) if concept_tasks else _empty_list(),
+        asyncio.gather(*actor_tasks, return_exceptions=False) if actor_tasks else _empty_list(),
     )
 
-    # Build nid → related mapping (skip failed expansions)
-    nid_to_related: dict[str, list[dict[str, Any]]] = {}
-    for nid, result in zip(unique_nids, expansion_results):
-        if isinstance(result, Exception):
-            logger.warning("graph_expand_failed", node_id=nid, error=str(result))
-            nid_to_related[nid] = []
-        else:
-            nid_to_related[nid] = result
+    graph_concept_ids: set[str] = set().union(*concept_results) if concept_results else set()
+    graph_actor_ids: set[str] = set().union(*actor_results) if actor_results else set()
 
-    # Merge vector hits + graph neighbours, deduplicating by id
-    expanded: list[LegalChunk] = []
-    seen_ids: set[str] = set()
+    seed_ids = rule_ids | graph_concept_ids | graph_actor_ids
+    graph_reference_ids: set[str] = (
+        await graph_retriever.expand_from_articles(seed_ids, hops=1) if seed_ids else set()
+    )
+    # `expand_from_articles` includes the seed nodes themselves in some Cypher
+    # configurations — strip them so reason-tagging assigns the strongest reason.
+    graph_reference_ids -= seed_ids
 
-    for hit in vector_results:
-        nid = hit.get("node_id", "")
-        if nid not in seen_ids:
-            seen_ids.add(nid)
-            expanded.append(hit)
+    # First-wins reason map (rule > graph_concept > graph_actor > graph_reference).
+    reason_by_id: dict[str, str] = {}
+    for nid in rule_ids:
+        reason_by_id[nid] = "rule"
+    for nid in graph_concept_ids:
+        reason_by_id.setdefault(nid, "graph_concept")
+    for nid in graph_actor_ids:
+        reason_by_id.setdefault(nid, "graph_actor")
+    for nid in graph_reference_ids:
+        reason_by_id.setdefault(nid, "graph_reference")
 
-        for rel in nid_to_related.get(nid, []):
-            rel_id = rel.get("id", "")
-            if rel_id and rel_id not in seen_ids:
-                seen_ids.add(rel_id)
-                expanded.append(
-                    {
-                        "node_id": rel_id,
-                        "article": rel.get("title", ""),
-                        "text": rel.get("text") or "",
-                        "relevance_score": hit.get("relevance_score", 0) * 0.8,
-                        "related_nodes": [],
-                    }
-                )
+    union_ids = set(reason_by_id.keys())
 
-    return expanded
+    logger.info(
+        "retriever_stage_sizes",
+        feature=feature.get("name"),
+        risk_domain=risk_domain,
+        rule=len(rule_ids),
+        graph_concept=len(graph_concept_ids),
+        graph_actor=len(graph_actor_ids),
+        graph_reference=len(graph_reference_ids),
+        union=len(union_ids),
+    )
+
+    # ── Stage 3: Vector rerank within bounded set ─────────────────────────────
+    reranked: list[LegalChunk] = []
+    if union_ids:
+        reranked = await vector_reranker.rerank(
+            query=query, article_ids=union_ids, top_k=top_k
+        )
+
+    # Reapply first-wins reason: rule/graph trumps vector_rerank.
+    for chunk in reranked:
+        first_reason = reason_by_id.get(chunk["node_id"])
+        if first_reason:
+            chunk["selection_reason"] = first_reason
+
+    # ── Fallback (D10) ────────────────────────────────────────────────────────
+    if len(reranked) < _FALLBACK_THRESHOLD:
+        logger.info(
+            "retriever_fallback_triggered",
+            feature=feature.get("name"),
+            metadata_chunks=len(reranked),
+            threshold=_FALLBACK_THRESHOLD,
+        )
+        fallback = await _vector_fallback(query, top_k=top_k, min_score=min_score)
+        # Merge — keep reranked first (their tagged reasons), then dedup by node_id.
+        seen = {c["node_id"] for c in reranked}
+        for c in fallback:
+            if c["node_id"] not in seen:
+                seen.add(c["node_id"])
+                reranked.append(c)
+
+    return reranked
+
+
+async def _empty_list() -> list:
+    return []
+
+
+# ── Legacy whole-KB hybrid search (fallback path) ─────────────────────────────
+
+
+async def _vector_fallback(
+    query: str, top_k: int = 20, min_score: float = 0.005
+) -> list[LegalChunk]:
+    """Whole-KB hybrid (dense + sparse RRF), no filter. Tags `vector_fallback`."""
+    raw = await _hybrid_vector_search(query, top_k=top_k, min_score=min_score)
+    return [
+        LegalChunk(
+            node_id=h.get("node_id", ""),
+            article=h.get("article", ""),
+            text=h.get("text", ""),
+            relevance_score=h.get("relevance_score", 0.0),
+            related_nodes=h.get("related_nodes", []) or [],
+            selection_reason="vector_fallback",
+        )
+        for h in raw
+    ]
 
 
 async def _hybrid_vector_search(
     query: str, top_k: int = 20, min_score: float = 0.005
 ) -> list[dict[str, Any]]:
-    """Qdrant hybrid: dense + sparse BM25 with RRF fusion.
-
-    Uses min_score floor filter instead of score_threshold — RRF scores are rank-based
-    (1/(k+rank), k=60) so the max possible score for 756 chunks is ~0.016.
-    """
+    """Whole-KB Qdrant hybrid (dense + sparse BM25, RRF)."""
     try:
         from qdrant_client.models import (
-            FusionQuery,
             Fusion,
+            FusionQuery,
             Prefetch,
             SparseVector,
         )
-        from app.rag.vector_store import embed_text, get_qdrant_client, build_sparse_vector
+        from app.rag.vector_store import build_sparse_vector, embed_text, get_qdrant_client
 
         embedding = await embed_text(query)
         indices, values = build_sparse_vector(query)
         client = await get_qdrant_client()
 
-        # Build prefetch legs — only include sparse leg when tokens exist
         prefetch_legs = [
             Prefetch(query=embedding, using="dense", limit=top_k * 2),
         ]
@@ -133,7 +186,6 @@ async def _hybrid_vector_search(
                 )
             )
 
-        # Use query_points with prefetch for hybrid RRF fusion
         hits = await client.query_points(
             collection_name="eu_ai_act_chunks",
             prefetch=prefetch_legs,
@@ -154,15 +206,4 @@ async def _hybrid_vector_search(
         ]
     except Exception as exc:  # noqa: BLE001
         logger.warning("hybrid_vector_search_unavailable", error=str(exc))
-        return []
-
-
-async def _graph_expand(node_id: str, hops: int = 2) -> list[dict[str, Any]]:
-    """Expand a legal node via Neo4j graph traversal."""
-    try:
-        from app.rag.graph_store import query_related_nodes
-
-        return await query_related_nodes(node_id, hops=hops)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("graph_expansion_unavailable", node_id=node_id, error=str(exc))
         return []

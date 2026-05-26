@@ -59,35 +59,31 @@ async def test_store_vectors_batches_upserts():
     assert fake_client.upsert.call_count == 2  # ceil(150 / 100)
 
 
-# ── 2. hybrid_search dedup ────────────────────────────────────────────────────
+# ── 2. hybrid_search fallback path tags chunks `vector_fallback` ──────────────
 
 @pytest.mark.asyncio
-async def test_hybrid_search_expands_unique_nids_only():
-    """5 vector hits with 2 duplicate node_ids → _graph_expand called 3 times."""
+async def test_hybrid_search_legacy_path_tags_vector_fallback():
+    """Legacy `hybrid_search(query)` with no feature → vector_fallback tag (Lane C).
+
+    The old graph-expansion path was removed by the Lane C refactor; the new
+    orchestrator only does whole-KB hybrid when `feature=None` (debug endpoint,
+    calibration scripts).
+    """
     from app.rag import hybrid_retriever
 
     vector_hits = [
-        {"node_id": "art-5",  "article": "Art 5",  "text": "t", "relevance_score": 0.9, "related_nodes": []},
-        {"node_id": "art-9",  "article": "Art 9",  "text": "t", "relevance_score": 0.8, "related_nodes": []},
-        {"node_id": "art-5",  "article": "Art 5",  "text": "t", "relevance_score": 0.7, "related_nodes": []},  # dup
-        {"node_id": "art-13", "article": "Art 13", "text": "t", "relevance_score": 0.6, "related_nodes": []},
-        {"node_id": "art-9",  "article": "Art 9",  "text": "t", "relevance_score": 0.5, "related_nodes": []},  # dup
+        {"node_id": "art-5", "article": "Art 5", "text": "t", "relevance_score": 0.9, "related_nodes": []},
+        {"node_id": "art-9", "article": "Art 9", "text": "t", "relevance_score": 0.8, "related_nodes": []},
     ]
 
-    expand_call_count = 0
-
-    async def _fake_graph_expand(node_id, hops=2):
-        nonlocal expand_call_count
-        expand_call_count += 1
-        return []
-
-    with (
-        patch.object(hybrid_retriever, "_hybrid_vector_search", AsyncMock(return_value=vector_hits)),
-        patch.object(hybrid_retriever, "_graph_expand", side_effect=_fake_graph_expand),
+    with patch.object(
+        hybrid_retriever, "_hybrid_vector_search", AsyncMock(return_value=vector_hits)
     ):
         results = await hybrid_retriever.hybrid_search("test query")
 
-    assert expand_call_count == 3  # art-5, art-9, art-13 — each expanded exactly once
+    assert len(results) == 2
+    assert all(c["selection_reason"] == "vector_fallback" for c in results)
+    assert {c["node_id"] for c in results} == {"art-5", "art-9"}
 
 
 # ── 3. GraphStore singleton identity ─────────────────────────────────────────
