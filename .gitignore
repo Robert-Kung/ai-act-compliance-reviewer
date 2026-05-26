@@ -32,3 +32,4 @@ backend/.venv/
 # Claude Code local config + agent worktrees
 .claude/settings.json
 .claude/worktrees/
+.gstack/
