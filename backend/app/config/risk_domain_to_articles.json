@@ -16,6 +16,7 @@
       "art-6",
       "art-9",
       "art-10",
+      "art-12",
       "art-13",
       "art-14",
       "art-15",
@@ -36,7 +37,7 @@
       "Prohibited AI Practice",
       "Fundamental Rights"
     ],
-    "rationale": "Art 5 enumerates prohibited biometric practices (real-time RBI in public spaces, untargeted scraping, emotion recognition in workplace/education, biometric categorisation by sensitive attributes). Art 6 classifies remaining biometric systems as high-risk via Annex III(1). Art 9 mandates a risk management system; Art 10 sets data governance + bias mitigation for biometric training data; Art 13 requires transparency to deployers; Art 14 requires human oversight (especially for RBI per Art 26(10)); Art 15 covers accuracy/robustness/cybersecurity. Art 16 lists provider obligations and Art 26-27 deployer obligations including the FRIA for biometric systems. Art 50 imposes transparency to natural persons for biometric categorisation + emotion recognition.",
+    "rationale": "Art 5 enumerates prohibited biometric practices (real-time RBI in public spaces, untargeted scraping, emotion recognition in workplace/education, biometric categorisation by sensitive attributes). Art 6 classifies remaining biometric systems as high-risk via Annex III(1). Art 9 mandates a risk management system; Art 10 sets data governance + bias mitigation for biometric training data; Art 12 requires automatic event logging over system lifetime (auditable identification trail); Art 13 requires transparency to deployers; Art 14 requires human oversight (especially for RBI per Art 26(10)); Art 15 covers accuracy/robustness/cybersecurity. Art 16 lists provider obligations and Art 26-27 deployer obligations including the FRIA for biometric systems. Art 50 imposes transparency to natural persons for biometric categorisation + emotion recognition.",
     "needs_human_review": true
   },
   "critical_infrastructure": {
@@ -101,6 +102,7 @@
       "art-6",
       "art-9",
       "art-10",
+      "art-12",
       "art-13",
       "art-14",
       "art-15",
@@ -123,7 +125,7 @@
       "Transparency Obligation",
       "Fundamental Rights"
     ],
-    "rationale": "Annex III(4) covers recruitment/selection (CV screening, job ad targeting), promotion/termination decisions, task allocation, and monitoring/evaluating performance. Art 5(1)(f) prohibits emotion recognition in workplaces. Art 6 high-risk. Art 9 risk management, Art 10 data governance (employment bias is a primary harm). Art 13 transparency to employer-deployer; Art 14 human oversight on hiring/firing decisions. Art 15 accuracy. Art 16 provider obligations. Art 22 governs deployer notification when systems are used for natural-person-decisions. Art 26-27 deployer obligations incl. FRIA + informing workers/representatives. Art 50 transparency to candidates/workers.",
+    "rationale": "Annex III(4) covers recruitment/selection (CV screening, job ad targeting), promotion/termination decisions, task allocation, and monitoring/evaluating performance. Art 5(1)(f) prohibits emotion recognition in workplaces. Art 6 high-risk. Art 9 risk management, Art 10 data governance (employment bias is a primary harm). Art 12 requires automatic event logging (hiring/firing decisions must be auditable). Art 13 transparency to employer-deployer; Art 14 human oversight on hiring/firing decisions. Art 15 accuracy. Art 16 provider obligations. Art 22 governs deployer notification when systems are used for natural-person-decisions. Art 26-27 deployer obligations incl. FRIA + informing workers/representatives. Art 50 transparency to candidates/workers.",
     "needs_human_review": true
   },
   "essential_services": {
@@ -131,6 +133,7 @@
       "art-6",
       "art-9",
       "art-10",
+      "art-12",
       "art-13",
       "art-14",
       "art-15",
@@ -151,7 +154,7 @@
       "Human Oversight",
       "Fundamental Rights"
     ],
-    "rationale": "Annex III(5) covers eligibility for public assistance benefits/services, creditworthiness/credit scoring (except for fraud detection), life/health insurance risk assessment and pricing, and emergency-call dispatching/triage. Art 6 high-risk. Art 9 risk management, Art 10 data governance (financial-inclusion / discrimination harm). Art 13 transparency to deployer (bank, insurer). Art 14 human oversight on adverse decisions. Art 15 accuracy. Art 16 provider obligations. Art 26-27 deployer obligations incl. mandatory FRIA for public-body / banking / insurance deployers (Art 27(1)). Art 50 transparency to affected persons. Art 86 grants affected natural persons the right to explanation of individual decision-making.",
+    "rationale": "Annex III(5) covers eligibility for public assistance benefits/services, creditworthiness/credit scoring (except for fraud detection), life/health insurance risk assessment and pricing, and emergency-call dispatching/triage. Art 6 high-risk. Art 9 risk management, Art 10 data governance (financial-inclusion / discrimination harm). Art 12 requires automatic event logging (credit/insurance decisions must be auditable, supports Art 86 right-to-explanation). Art 13 transparency to deployer (bank, insurer). Art 14 human oversight on adverse decisions. Art 15 accuracy. Art 16 provider obligations. Art 26-27 deployer obligations incl. mandatory FRIA for public-body / banking / insurance deployers (Art 27(1)). Art 50 transparency to affected persons. Art 86 grants affected natural persons the right to explanation of individual decision-making.",
     "needs_human_review": true
   },
   "law_enforcement": {
