@@ -44,5 +44,5 @@
 ## 8. Validation & docs
 
 - [x] 8.1 Run `openspec validate add-jobs-list-page --strict` and resolve any issues.
-- [ ] 8.2 Manually verify the page in the running app: upload a doc, wait for DONE, refresh `/jobs`, click `View Report`, see results UI; click `Debug`, see debug view.
+- [x] 8.2 Manually verify the page in the running app: upload a doc, wait for DONE, refresh `/jobs`, click `View Report`, see results UI; click `Debug`, see debug view.
 - [x] 8.3 Update `README.md` or relevant frontend docs only if user-facing usage instructions change.
