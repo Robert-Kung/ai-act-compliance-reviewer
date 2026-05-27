@@ -12,12 +12,35 @@
     margin: 20mm;
   }
 
+  /* Nuclear unlock: ANY element with overflow/height constraints clips
+     printed output to one viewport-tall page. Set everything to visible
+     in print mode; page-break-inside: avoid on .pdf-card still keeps
+     individual cards intact. */
+  *, *::before, *::after {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
   html, body {
     background: #fff !important;
     color: #000 !important;
     font-family: "Noto Sans CJK TC", "Noto Sans CJK SC", "Noto Sans TC", "Noto Sans", "Source Han Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, serif;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Unlock the ancestor chain above .pdf-stack — HomeRoute's root uses
+     h-screen and <main> has overflow-hidden, both of which clip the printed
+     output to one viewport-sized page. */
+  #root,
+  #root > div,
+  main {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   .no-print {
@@ -50,6 +73,18 @@
     height: auto !important;
     overflow: visible !important;
     border: 0 !important;
+  }
+
+  /* Unlock the SplitView inner scroller and Tailwind height/flex utility
+     classes — these clip the printed output to viewport height. The global
+     `*` rule above already handles overflow; this one also relaxes height
+     and flex constraints. */
+  .pdf-stack [class*="overflow-"],
+  .pdf-stack [class*="h-full"],
+  .pdf-stack [class*="h-1/2"],
+  .pdf-stack [class*="flex-1"] {
+    height: auto !important;
+    flex: none !important;
   }
 
   /* Card-like surfaces become plain blocks in print. */
