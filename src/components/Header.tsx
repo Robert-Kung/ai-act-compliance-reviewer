@@ -1,5 +1,5 @@
-import { ShieldAlert } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { ShieldAlert, History } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 interface HeaderProps {
   /** Reset callback for the home route. Optional — other routes navigate home instead. */
@@ -34,7 +34,15 @@ export default function Header({ onReset }: HeaderProps) {
         </span>
       </button>
 
-      <div className="flex items-center gap-6 text-[12px] font-semibold">
+      <div className="flex items-center gap-4 text-[12px] font-semibold">
+        <Link
+          to="/jobs"
+          data-testid="nav-recent-jobs"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-muted hover:text-ink hover:bg-bg transition-colors uppercase tracking-wider"
+        >
+          <History className="w-3.5 h-3.5" />
+          Recent Jobs
+        </Link>
         <span className="px-[20px] py-[10px] bg-bg text-accent rounded-[100px] border border-line flex items-center gap-2 shadow-sm uppercase tracking-wider">
           <span className="w-2 h-2 rounded-full bg-[#d4a017] shadow-[0_0_8px_rgba(212,160,23,0.4)] animate-pulse"></span>
           System Online

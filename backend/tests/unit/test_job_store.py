@@ -89,6 +89,70 @@ class TestJobStore:
         assert job.error == "something broke"
 
 
+class TestListAll:
+    @pytest.mark.asyncio
+    async def test_empty_store_returns_empty_list(self, store):
+        assert await store.list_all() == []
+
+    @pytest.mark.asyncio
+    async def test_returns_all_mixed_status_jobs(self, store):
+        await store.create_job("q", "a.md")
+        await store.create_job("p", "b.md")
+        await store.update_status("p", JobStatus.PROCESSING)
+        await store.create_job("d", "c.md")
+        await store.update_status("d", JobStatus.DONE)
+        await store.create_job("f", "e.md")
+        await store.set_error("f", "boom")
+
+        jobs = await store.list_all()
+        assert {j.job_id for j in jobs} == {"q", "p", "d", "f"}
+
+    @pytest.mark.asyncio
+    async def test_snapshot_immune_to_post_snapshot_mutation(self, store):
+        """list_all returns shallow copies — later set_report/update_status on
+        the live job must not mutate fields already captured in the snapshot."""
+        from app.models.report import GapReport, ReportSummary
+
+        await store.create_job("j1", "f.pdf")
+        await store.update_status("j1", JobStatus.PROCESSING)
+
+        snapshot = await store.list_all()
+        captured = snapshot[0]
+        assert captured.status == JobStatus.PROCESSING
+        assert captured.report is None
+
+        # Live mutation after snapshot.
+        report = GapReport(job_id="j1", summary=ReportSummary(total_gaps=0))
+        await store.set_report("j1", report)
+        await store.update_status("j1", JobStatus.DONE)
+
+        # Snapshot must remain pinned to the pre-mutation values.
+        assert captured.status == JobStatus.PROCESSING
+        assert captured.report is None
+
+    @pytest.mark.asyncio
+    async def test_concurrent_create_and_list_is_safe(self, store):
+        async def creator():
+            for i in range(50):
+                await store.create_job(f"c{i}", "f")
+
+        async def lister():
+            results = []
+            for _ in range(50):
+                results.append(await store.list_all())
+                await asyncio.sleep(0)
+            return results
+
+        creator_task = asyncio.create_task(creator())
+        lister_task = asyncio.create_task(lister())
+        snapshots = await lister_task
+        await creator_task
+
+        # No exception, and each snapshot is a consistent list (no half-mutated entries).
+        for snap in snapshots:
+            assert all(isinstance(j, Job) for j in snap)
+
+
 class TestJobState:
     """D11 — Job.state holds the ComplianceState TypedDict."""
 

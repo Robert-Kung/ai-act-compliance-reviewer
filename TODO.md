@@ -1,7 +1,7 @@
-# TODO — `frontend-phase1` 後續 + 已知問題
+# TODO — Backlog 索引
 
-> 本檔記錄 `frontend-phase1` archive 前後浮現、尚未處理的事項。
-> 規劃排程時請以 OpenSpec proposal 為準，本檔僅作為 backlog 索引。
+> 本檔記錄已知問題、刻意保留事項，以及未進入 proposal 的 Phase 2 預留範圍。
+> 規劃排程時請以 OpenSpec proposal 為準（`openspec/changes/`），本檔僅作為 backlog 索引。
 
 ---
 
@@ -50,11 +50,67 @@
 
 ---
 
-## 5. Phase 2 預留範圍（不在 phase 1 範圍）
+## 5. Phase 2 Backlog（未進入 proposal）
 
-- KB global exploration（Qdrant collection stats / Neo4j 圖譜瀏覽 / 測試 retrieval）
-- Job 歷史列表 `GET /api/v1/jobs` + 對應 `/jobs` UI
-- 介面風格統一 design system 決策（含 shadcn/ui 評估）
-- Server-side PDF rendering
-- Admin auth gate
-- Prompt 編輯 UI
+### 5.1 Job 持久化 + 完整紀錄（SQLite）
+
+**What:** 將 `JobStore` 從 in-memory dict 換成 SQLite-backed，持久化 `Job` 的**全部欄位**：
+- `report`（GapReport JSON）
+- `messages`（list[AgentMessage] JSON）— 每個 agent 的進度訊息
+- `state`（ComplianceState JSON）— LangGraph 中間 state（system_features、retrieval_results、compliance_gaps 等）
+- metadata（status / created_at / completed_at / error / filename）
+
+加 env flag `JOB_STORE_BACKEND=memory|sqlite` 切換 backend；對 router 完全透明（同 interface）。
+
+**Why:** 目前 server 重啟，**所有歷史包含失敗 job 的 root cause trace 全沒**。`/jobs` list 頁面（Phase 1 in-flight, `add-jobs-list-page`）只能看「這次開機後」的 jobs；FAILED job 的 debug view 也跟著消失，事後追查只剩 docker stdout log（無結構化、無 rotation 也撐不久）。
+
+**Context:** Phase 1 (`add-jobs-list-page`) 刻意只做 list + 頁面，明說不解決重啟丟資料問題。本條目是 Phase 2 主軸。
+
+**Depends on:**
+- `add-jobs-list-page` 已 archive（API contract 不變，前端零改動可承接）
+- Schema 設計：jobs table（PK job_id），report/messages/state 用 JSON 欄位即可
+- 評估是否要加 structlog FileHandler（程式內部 log，與 Job 紀錄是兩件事；屬輔助觀察）
+
+**Pros:** 跨重啟歷史保留；FAILED job 事後 root cause；prompt 調教階段對比實驗可行。
+**Cons:** Schema 演進需 migration 策略；ComplianceState 含 TypedDict + Pydantic 混合結構，序列化要小心。
+
+---
+
+### 5.2 KB Global Exploration UI
+
+**What:** Admin route `/admin/knowledge-base` 顯示 Qdrant collection stats（vectors 數、dense/sparse 設定）、Neo4j 節點 / 關係統計（按 label 分組），並可輸入 query 測試 retrieval。
+
+**Why:** 目前要驗證 KB 健康度只能 docker exec 進去跑 cypher / qdrant API。有了 UI 就能快速確認 ingestion 是否正確、retrieval recall 是否符合預期。
+
+**Context:** `frontend-phase1` 已決議只做 per-job retrieval 觀察（在 `/jobs/:id`）。Global 探索是更大的 scope，且依賴後端先新增 admin endpoints（`/admin/knowledge-base/stats`、`/admin/knowledge-base/search`）。
+
+**Pros:** 加速 RAG 調校；獨立於單一 job 的整體健康觀察。
+**Cons:** 需要新增至少 2 個 backend admin endpoints；前端要新增 admin route + auth 策略（單人用可以無 auth）。
+
+**Depends on:**
+- 後端 `/admin/knowledge-base/*` endpoints 設計與實作
+
+---
+
+### 5.3 Design System 統一
+
+**What:** 統一介面風格 — 評估是否引入 shadcn/ui 或自建 design tokens；統整 button、card、chip、modal 等 primitive component；移除目前散落於各 component 的 ad-hoc Tailwind class 重複。
+
+**Why:** 對外（法務 / 合規）介面要有一致的視覺品質感；side project 後期希望可發布到 demo 環境時不顯雜亂。目前 SplitView、AgentTrail、UploadArea、Header 各自手寫樣式，未來新增頁面時複用成本高。
+
+**Context:** `frontend-phase1` 已決議**不**在本期加 shadcn/ui（Tailwind v4 相容性未穩）。Phase 2 需重新評估 — 屆時 shadcn 對 Tailwind v4 的官方支援可能已成熟。
+
+**Pros:** 介面一致性；後續新功能開發速度提升；對外展示品質提升。
+**Cons:** 需要全面盤點現有 component 並重構；shadcn vs 自建 token 是大決策。
+
+**Depends on:**
+- shadcn/ui 對 Tailwind v4 官方支援成熟（或決定自建 design tokens）
+
+---
+
+### 5.4 其他預留（簡項）
+
+- Server-side PDF rendering（目前 client-side `@media print`）
+- Admin auth gate（單人用尚未需要，多人或公開 demo 前必加）
+- Prompt 編輯 UI（DB-backed hot-reload，2026-05-22 prompt externalization 時刻意 defer）
+- Email report delivery（寄到自己信箱，配合 5.1 持久化後才有意義）

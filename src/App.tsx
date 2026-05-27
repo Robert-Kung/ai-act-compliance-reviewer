@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import HomeRoute from './routes/HomeRoute';
 import JobDebugRoute from './routes/JobDebugRoute';
+import JobListRoute from './routes/JobListRoute';
 
 export type AppState = 'upload' | 'processing' | 'results';
 
@@ -24,6 +25,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomeRoute />} />
+      <Route path="/jobs" element={<JobListRoute />} />
       <Route path="/jobs/:job_id" element={<JobDebugRoute />} />
     </Routes>
   );

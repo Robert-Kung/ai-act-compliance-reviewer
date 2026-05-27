@@ -8,7 +8,7 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse
+from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse, JobSummary
 from app.models.debug import JobDebugSnapshot
 from app.services.job_store import job_store
 from app.services.orchestrator import run_compliance_job
@@ -113,6 +113,28 @@ async def analyze_document(file: UploadFile = File(...)):
         job_id=job_id,
         status=JobStatus.QUEUED,
     )
+
+
+@router.get("/jobs", response_model=list[JobSummary])
+async def list_jobs():
+    """List all in-memory jobs as lightweight summaries."""
+    jobs = await job_store.list_all()
+    return [
+        JobSummary(
+            job_id=job.job_id,
+            filename=job.filename,
+            status=job.status,
+            created_at=job.created_at,
+            completed_at=job.completed_at,
+            gap_count=(
+                len(job.report.gaps)
+                if job.status == JobStatus.DONE and job.report is not None
+                else None
+            ),
+            error=job.error,
+        )
+        for job in jobs
+    ]
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatusResponse)

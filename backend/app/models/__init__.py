@@ -35,3 +35,15 @@ class JobStatusResponse(BaseModel):
     current_agent: Optional[str] = None
     progress_pct: int = Field(0, ge=0, le=100)
     error: Optional[str] = None
+
+
+class JobSummary(BaseModel):
+    """Lightweight summary row for the jobs index. Excludes report/messages/state."""
+
+    job_id: str
+    filename: str
+    status: JobStatus
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+    gap_count: Optional[int] = None
+    error: Optional[str] = None

@@ -7,7 +7,7 @@ For now, provides a simple async-safe store for the MVP.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -71,6 +71,13 @@ class JobStore:
 
     async def get_job(self, job_id: str) -> Optional[Job]:
         return self._jobs.get(job_id)
+
+    async def list_all(self) -> list[Job]:
+        # Shallow-copy each Job under the lock so callers observe a consistent
+        # snapshot of status/report/error/completed_at even if orchestrator
+        # coroutines mutate the originals after we return.
+        async with self._lock:
+            return [replace(job) for job in self._jobs.values()]
 
     async def update_status(self, job_id: str, status: JobStatus):
         async with self._lock:
