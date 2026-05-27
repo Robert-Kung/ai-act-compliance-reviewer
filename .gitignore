@@ -34,3 +34,4 @@ backend/.venv/
 .claude/settings.local.json
 .claude/worktrees/
 .gstack/
+test-results/
