@@ -16,6 +16,7 @@ export default defineConfig(({mode}) => {
       },
     },
     server: {
+      allowedHosts: ['aiactguardian.rouqikong.com'],
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       // Otherwise: still watch src/ but ignore tests/ + Playwright artefacts to keep

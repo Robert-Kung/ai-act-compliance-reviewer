@@ -17,6 +17,8 @@ services:
       - ./src:/app/src
       - ./index.html:/app/index.html
       - ./tests:/app/tests
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./server.ts:/app/server.ts
       - ./vitest.config.ts:/app/vitest.config.ts
       - ./playwright.config.ts:/app/playwright.config.ts
 
