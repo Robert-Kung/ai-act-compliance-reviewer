@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.models import DocumentUploadResponse, JobStatus, JobStatusResponse, JobSummary
 from app.models.debug import JobDebugSnapshot
@@ -42,7 +42,7 @@ async def _extract_text(content: bytes, filename: str) -> str:
         return content.decode("utf-8", errors="replace")
 
 
-async def _run_job_background(job_id: str, document_text: str, filename: str):
+async def _run_job_background(job_id: str, document_text: str, filename: str, language: str = "en"):
     """Background task: run the compliance pipeline and store results."""
     try:
         await job_store.update_status(job_id, JobStatus.PROCESSING)
@@ -63,6 +63,7 @@ async def _run_job_background(job_id: str, document_text: str, filename: str):
             filename=filename,
             on_message=on_message,
             on_state_update=on_state_update_safe,
+            language=language,
         )
 
         await job_store.set_report(job_id, report)
@@ -75,13 +76,20 @@ async def _run_job_background(job_id: str, document_text: str, filename: str):
 
 
 @router.post("/documents/analyze", response_model=DocumentUploadResponse)
-async def analyze_document(file: UploadFile = File(...)):
+async def analyze_document(
+    file: UploadFile = File(...),
+    lang: str = Form("en"),
+):
     """
     Upload a system architecture document and trigger the Multi-Agent analysis pipeline.
 
     Accepts PDF, Markdown, or Word documents.
     Returns a job_id for tracking progress via WebSocket.
+
+    `lang` selects the locale the report is generated in ("en" or "zh-Hant");
+    any other value falls back to "en" (back-compat for clients that omit it).
     """
+    language = "zh-Hant" if lang == "zh-Hant" else "en"
     job_id = f"job_{int(datetime.now(timezone.utc).timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
 
     # Read and validate
@@ -106,7 +114,7 @@ async def analyze_document(file: UploadFile = File(...)):
     await job_store.create_job(job_id, file.filename or "unknown")
 
     # Start background processing — keep a reference so GC doesn't collect the task
-    task = asyncio.create_task(_run_job_background(job_id, document_text, file.filename or "unknown"))
+    task = asyncio.create_task(_run_job_background(job_id, document_text, file.filename or "unknown", language))
     task.add_done_callback(lambda t: t.exception() and logger.error("job_task_cancelled", job_id=job_id))
 
     return DocumentUploadResponse(
@@ -131,6 +139,7 @@ async def list_jobs():
                 if job.status == JobStatus.DONE and job.report is not None
                 else None
             ),
+            language=(job.report.language if job.report is not None else None),
             error=job.error,
         )
         for job in jobs

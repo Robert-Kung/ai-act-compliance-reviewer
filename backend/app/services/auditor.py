@@ -20,7 +20,7 @@ import structlog
 from app.constants import MAX_CHUNK_CHARS, MAX_CONCURRENT_LLM_CALLS, MAX_LEGAL_CHARS
 from app.models.report import ComplianceGap, LegalReference
 from app.services import get_default_model, get_llm_client
-from app.services.llm_utils import _parse_llm_json
+from app.services.llm_utils import _parse_llm_json, language_directive
 from app.services.orchestrator import LegalChunk, SystemFeature
 from app.services.retry import call_with_retry
 
@@ -305,6 +305,7 @@ def _compress_for_topology(
 async def _run_micro_audit(
     feature: SystemFeature,
     chunks: list[LegalChunk],
+    language: str = "en",
 ) -> list[ComplianceGap]:
     """Run one Micro-Audit LLM call for a single feature + its chunks."""
     client = get_llm_client()
@@ -336,7 +337,7 @@ async def _run_micro_audit(
         client.chat.completions.create,
         model=model,
         messages=[
-            {"role": "system", "content": MICRO_AUDIT_SYSTEM_PROMPT},
+            {"role": "system", "content": MICRO_AUDIT_SYSTEM_PROMPT + language_directive(language)},
             {
                 "role": "user",
                 "content": (
@@ -405,6 +406,7 @@ async def _run_micro_audit(
 async def _run_topology_audit(
     compressed_summary: str,
     intended_purpose: str,
+    language: str = "en",
 ) -> list[ComplianceGap]:
     """Run Topology Auditor — detects emergent cross-feature risks."""
     client = get_llm_client()
@@ -414,7 +416,7 @@ async def _run_topology_audit(
         client.chat.completions.create,
         model=model,
         messages=[
-            {"role": "system", "content": TOPOLOGY_SYSTEM_PROMPT},
+            {"role": "system", "content": TOPOLOGY_SYSTEM_PROMPT + language_directive(language)},
             {
                 "role": "user",
                 "content": (
@@ -462,6 +464,7 @@ async def run_auditor(
     system_features: list[SystemFeature],
     retrieval_results: dict[str, list[LegalChunk]],
     intended_purpose: str = "",
+    language: str = "en",
 ) -> list[ComplianceGap]:
     """Two-Pass Compliance Audit.
 
@@ -478,7 +481,7 @@ async def run_auditor(
     async def micro_audit_with_semaphore(feature: SystemFeature) -> list[ComplianceGap]:
         async with semaphore:
             chunks = retrieval_results.get(feature["name"], [])
-            return await _run_micro_audit(feature, chunks)
+            return await _run_micro_audit(feature, chunks, language=language)
 
     micro_results = await asyncio.gather(
         *[micro_audit_with_semaphore(f) for f in system_features],
@@ -499,7 +502,7 @@ async def run_auditor(
     if len(system_features) > 1:
         compressed = _compress_for_topology(gaps_per_feature, system_features)
         try:
-            emergent_gaps = await _run_topology_audit(compressed, intended_purpose[:2000])
+            emergent_gaps = await _run_topology_audit(compressed, intended_purpose[:2000], language=language)
         except Exception as _exc:
             _log.warning("topology_audit_skipped", error=type(_exc).__name__, detail=str(_exc)[:200])
             emergent_gaps = []

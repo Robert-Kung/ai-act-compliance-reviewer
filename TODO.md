@@ -114,3 +114,20 @@
 - Admin auth gate（單人用尚未需要，多人或公開 demo 前必加）
 - Prompt 編輯 UI（DB-backed hot-reload，2026-05-22 prompt externalization 時刻意 defer）
 - Email report delivery（寄到自己信箱，配合 5.1 持久化後才有意義）
+
+---
+
+## i18n 衍生 backlog（add-i18n-language-toggle eng review, 2026-06-16）
+
+### Job/Report 跨 restart 持久化（另開 proposal）
+- **What:** 把 job/report + 翻譯快取持久化進 Postgres。
+- **Why:** 現 job_store 為 in-memory + LRU(100)，restart 全清空；外部意見指出「會 evict 的不算快取」。i18n 翻譯快取因此會不可預期地重算（重複 LLM 成本）。
+- **現狀:** i18n MVP 接受「被 evict/restart 就重譯」的妥協；本功能不被它 block（job_store.py:56 注解已預告 Postgres）。
+- **Depends on:** 無；但會改 job_store 的所有 setter/getter 與 reports route。
+- **Start:** 設計 jobs/reports/report_translations 三表 + 取代 in-memory singleton。
+
+### debug view agent trace 雙語化
+- **What:** debug 頁面各 agent（retriever/analyzer/auditor）推理訊息也跟著語言切換。
+- **Why:** 目前只切最終報告；trace 保持原語言。
+- **取捨:** trace 是開發者/進階診斷用，翻譯成本高、價值低；chrome label 已翻，訊息內容維持原語。
+- **Start:** 若要做，沿用 translator.py 對 AgentMessage.content 翻譯 + 快取，避免每次重算。

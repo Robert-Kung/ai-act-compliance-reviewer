@@ -41,6 +41,7 @@ const JOBS: JobSummary[] = [
     completed_at: '2026-05-20T10:05:00Z',
     gap_count: 5,
     error: null,
+    language: 'en',
   },
   {
     job_id: 'job_new',
@@ -50,6 +51,7 @@ const JOBS: JobSummary[] = [
     completed_at: '2026-05-26T15:05:00Z',
     gap_count: 12,
     error: null,
+    language: 'en',
   },
   {
     job_id: 'job_fail',
@@ -59,6 +61,7 @@ const JOBS: JobSummary[] = [
     completed_at: '2026-05-22T09:00:30Z',
     gap_count: null,
     error: 'rate limit exceeded',
+    language: null,
   },
 ];
 

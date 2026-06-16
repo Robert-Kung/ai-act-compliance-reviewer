@@ -62,3 +62,10 @@ class GapReport(BaseModel):
     executive_summary: Optional[str] = None
     disclaimer: str = "This report is for informational purposes only and does not constitute legal advice."
     generated_at: Optional[str] = None
+    # Locale the human-readable fields are written in. Defaults to "en" so reports
+    # serialized before i18n still deserialize (back-compat).
+    language: Literal["en", "zh-Hant"] = "en"
+    # Set on machine-translated copies produced by translator.translate_report().
+    machine_translated: bool = False
+    # The original report's locale when machine_translated; None on native reports.
+    source_language: Optional[str] = None

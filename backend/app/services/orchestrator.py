@@ -81,6 +81,7 @@ class ComplianceState(TypedDict):
     job_id: str
     document_text: str
     filename: str
+    language: str  # target locale for generated report ("en" | "zh-Hant")
 
     # Agent outputs (accumulated)
     system_features: list[SystemFeature]
@@ -217,6 +218,7 @@ async def audit_compliance(state: ComplianceState) -> dict:
         state["system_features"],
         state["retrieval_results"],
         state.get("intended_purpose", ""),
+        language=state.get("language", "en"),
     )
     needs_more = any(g.needs_more_context for g in gaps)
     _duration_ms = int((time.monotonic() - _t0) * 1000)
@@ -252,6 +254,7 @@ async def synthesize_report(state: ComplianceState) -> dict:
         state["job_id"],
         state["compliance_gaps"],
         system_features=[dict(f) for f in state.get("system_features", [])],
+        language=state.get("language", "en"),
     )
     _duration_ms = int((time.monotonic() - _t0) * 1000)
     _log.info("agent_completed", agent="Report_Synthesizer", job_id=state.get("job_id"),
@@ -345,6 +348,7 @@ async def run_compliance_job(
     filename: str,
     on_message: Optional[MessageCallback] = None,
     on_state_update: Optional[StateUpdateCallback] = None,
+    language: str = "en",
 ) -> GapReport:
     """
     Execute the full compliance analysis pipeline for a job.
@@ -367,6 +371,7 @@ async def run_compliance_job(
         "job_id": job_id,
         "document_text": document_text,
         "filename": filename,
+        "language": language if language == "zh-Hant" else "en",
         "system_features": [],
         "intended_purpose": "",
         "retrieval_results": {},

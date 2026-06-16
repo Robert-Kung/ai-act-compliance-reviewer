@@ -1,5 +1,7 @@
 import { ShieldAlert, History } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import LanguageToggle from './LanguageToggle';
 
 interface HeaderProps {
   /** Reset callback for the home route. Optional — other routes navigate home instead. */
@@ -9,6 +11,7 @@ interface HeaderProps {
 export default function Header({ onReset }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useTranslation();
 
   const handleLogoClick = () => {
     if (location.pathname === '/') {
@@ -23,7 +26,7 @@ export default function Header({ onReset }: HeaderProps) {
       <button
         type="button"
         onClick={handleLogoClick}
-        aria-label="Return to home"
+        aria-label={t('common.returnHome')}
         className="flex items-center gap-3 cursor-pointer group bg-transparent border-0 p-0 m-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
       >
         <div className="bg-accent p-2 rounded-lg text-white shadow-sm transition-colors opacity-90 group-hover:opacity-100">
@@ -41,11 +44,13 @@ export default function Header({ onReset }: HeaderProps) {
           className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-muted hover:text-ink hover:bg-bg transition-colors uppercase tracking-wider"
         >
           <History className="w-3.5 h-3.5" />
-          Recent Jobs
+          {t('common.recentJobs')}
         </Link>
-        <span className="px-[20px] py-[10px] bg-bg text-accent rounded-[100px] border border-line flex items-center gap-2 shadow-sm uppercase tracking-wider">
+        <LanguageToggle />
+        <span className="px-[10px] py-[10px] sm:px-[20px] bg-bg text-accent rounded-[100px] border border-line flex items-center gap-2 shadow-sm uppercase tracking-wider">
           <span className="w-2 h-2 rounded-full bg-[#d4a017] shadow-[0_0_8px_rgba(212,160,23,0.4)] animate-pulse"></span>
-          System Online
+          {/* Status is ambient — collapse to its dot on narrow widths (Decision 10). */}
+          <span className="hidden sm:inline">{t('common.systemOnline')}</span>
         </span>
       </div>
     </header>

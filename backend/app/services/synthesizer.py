@@ -9,7 +9,7 @@ import structlog
 from app.constants import MAX_GAPS_IN_REPORT, MAX_SUGGESTION_CHARS, _ANNEX_III_DOMAINS
 from app.models.report import ComplianceGap, GapReport, ReportSummary
 from app.services import get_default_model, get_llm_client
-from app.services.llm_utils import _parse_llm_json
+from app.services.llm_utils import _parse_llm_json, language_directive
 from app.services.retry import call_with_retry
 
 _log = structlog.get_logger()
@@ -65,9 +65,11 @@ def _compute_domain_breakdown(gaps: list[ComplianceGap]) -> dict[str, int]:
     return breakdown
 
 
-async def _generate_executive_summary(gaps: list[ComplianceGap]) -> str:
+async def _generate_executive_summary(gaps: list[ComplianceGap], language: str = "en") -> str:
     """Single LLM call to generate ≤300-word executive summary from existing gaps."""
     if not gaps:
+        if language == "zh-Hant":
+            return "未發現合規缺口。根據所分析的文件，本系統看來符合歐盟 AI 法案的要求。"
         return "No compliance gaps were identified. The system appears to meet EU AI Act requirements based on the analyzed documentation."
 
     client = get_llm_client()
@@ -91,7 +93,7 @@ async def _generate_executive_summary(gaps: list[ComplianceGap]) -> str:
         client.chat.completions.create,
         model=model,
         messages=[
-            {"role": "system", "content": SYNTHESIZER_SYSTEM_PROMPT},
+            {"role": "system", "content": SYNTHESIZER_SYSTEM_PROMPT + language_directive(language)},
             {
                 "role": "user",
                 "content": (
@@ -114,6 +116,7 @@ async def run_synthesizer(
     job_id: str,
     gaps: list[ComplianceGap],
     system_features: list[dict] | None = None,
+    language: str = "en",
 ) -> GapReport:
     """Generate final structured compliance report with executive summary."""
 
@@ -123,6 +126,14 @@ async def run_synthesizer(
 
     # Sort standard gaps
     sorted_gaps = _sort_gaps(standard)
+
+    # Renumber gap ids to be globally unique. The auditor assigns ids that are
+    # only unique within a single feature's micro-audit (gap-01, gap-02…), so a
+    # multi-feature report has many colliding ids — breaking React list keys on
+    # the frontend and any id-keyed logic. Reassign sequentially over the final
+    # display order; keep emergent risks in a separate id namespace.
+    sorted_gaps = [g.model_copy(update={"id": f"gap-{i:03d}"}) for i, g in enumerate(sorted_gaps, 1)]
+    emergent = [g.model_copy(update={"id": f"emergent-{i:03d}"}) for i, g in enumerate(emergent, 1)]
 
     # Summary statistics
     high = sum(1 for g in gaps if g.severity == "high")
@@ -141,7 +152,14 @@ async def run_synthesizer(
 
     # Executive summary (single LLM call)
     executive_summary = await _generate_executive_summary(
-        [g for g in gaps if g.confidence_tier in ("confirmed", "potential")]
+        [g for g in gaps if g.confidence_tier in ("confirmed", "potential")],
+        language=language,
+    )
+
+    disclaimer = (
+        "本報告僅供參考，不構成法律意見。"
+        if language == "zh-Hant"
+        else "This report is for informational purposes only and does not constitute legal advice."
     )
 
     return GapReport(
@@ -152,6 +170,7 @@ async def run_synthesizer(
         domain_breakdown=domain_breakdown,
         system_features=system_features or [],
         executive_summary=executive_summary,
-        disclaimer="This report is for informational purposes only and does not constitute legal advice.",
+        disclaimer=disclaimer,
         generated_at=datetime.now(timezone.utc).isoformat(),
+        language="zh-Hant" if language == "zh-Hant" else "en",
     )

@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
+// Initialize the shared i18n instance so components using useTranslation()
+// render real strings (the English bundle loads synchronously) rather than raw
+// keys. Defaults to en in the test env (no localStorage / navigator='en-US').
+import '../src/i18n';
 
 afterEach(() => {
   cleanup();

@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import AgentNodeCard from './AgentNodeCard';
 import { PIPELINE_AGENTS } from '../../types/debug';
 import type { AgentMessage } from '../../types/debug';
@@ -9,10 +10,11 @@ interface Props {
 }
 
 export default function PipelineGraph({ messages, contextRetryCount }: Props) {
+  const { t } = useTranslation();
   return (
     <div data-testid="pipeline-graph" className="bg-bg border border-line rounded-xl p-6">
       <div className="flex items-center gap-2 mb-4">
-        <h3 className="text-[11px] font-semibold tracking-[1.5px] uppercase text-muted">LangGraph Pipeline</h3>
+        <h3 className="text-[11px] font-semibold tracking-[1.5px] uppercase text-muted">{t('debug.langgraphPipeline')}</h3>
         {contextRetryCount > 0 && (
           <span
             data-testid="retriever-retry-edge"

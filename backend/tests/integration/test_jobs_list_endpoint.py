@@ -106,7 +106,10 @@ async def test_heavy_fields_excluded_from_response(async_client):
         "completed_at",
         "gap_count",
         "error",
+        "language",
     }
+    # language is populated from the report's generation locale on DONE jobs.
+    assert row["language"] == "en"
 
 
 @pytest.mark.asyncio

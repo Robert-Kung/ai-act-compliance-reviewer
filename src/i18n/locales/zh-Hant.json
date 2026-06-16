@@ -1,0 +1,124 @@
+{
+  "common": {
+    "returnHome": "返回首頁",
+    "recentJobs": "近期任務",
+    "systemOnline": "系統運作中",
+    "refresh": "重新整理",
+    "retry": "重試",
+    "debug": "除錯"
+  },
+  "langToggle": {
+    "toEnglish": "切換為英文",
+    "toChinese": "切換為繁體中文"
+  },
+  "home": {
+    "title": "AI 法案合規檢視工具",
+    "subtitle": "以多代理人工作流程，依據歐盟 AI 法案要求辨識系統架構缺口。",
+    "hydrationNotFound": "找不到任務 {{jobId}} 的報告，伺服器可能已重新啟動。",
+    "hydrationHttpError": "載入報告失敗（HTTP {{status}}）。",
+    "hydrationMalformed": "報告內容格式有誤。"
+  },
+  "upload": {
+    "heading": "上傳系統架構文件",
+    "prompt": "將 PDF、Word 或 Markdown 文件拖曳至此，或點擊選擇檔案。",
+    "selectDocument": "選擇文件",
+    "analyze": "以 AI 法案代理人分析",
+    "uploading": "上傳中…",
+    "uploadFailed": "上傳失敗",
+    "megabytes": "{{size}} MB"
+  },
+  "report": {
+    "title": "合規缺口報告",
+    "highRiskCount": "{{count}} 項高風險",
+    "warningCount": "{{count}} 項警示",
+    "highRiskFlag": "高風險標記",
+    "warningFlag": "警示標記",
+    "infoFlag": "資訊標記",
+    "confidenceScore": "信心分數",
+    "auditorRecommendation": "稽核建議",
+    "viewLegalText": "檢視法律條文",
+    "references": "參考依據",
+    "source": "來源：歐盟 AI 法案（2024）",
+    "fullText": "完整條文",
+    "referencedAppendices": "引用附件",
+    "annexIV": "附件四：技術文件",
+    "annexIII": "附件三：高風險 AI 類別",
+    "emptyState": "請選擇合規缺口以檢視所引用的法律條文。",
+    "pdfTitle": "AI Act Guardian — 合規缺口報告",
+    "pdfGenerated": "產生時間：{{date}}",
+    "pdfJob": "任務：{{jobId}}",
+    "pdfFooter": "僅供參考，不構成法律意見。",
+    "exportPdf": "匯出 PDF",
+    "exportPdfAria": "將報告匯出為 PDF",
+    "loading": "報告載入中…"
+  },
+  "mt": {
+    "disclaimer": "本內容為機器翻譯，原始報告為準。",
+    "viewOriginal": "檢視原文",
+    "bannerOriginal": "本報告為{{lang}}。",
+    "translateTo": "翻譯成{{lang}}",
+    "translating": "翻譯中…"
+  },
+  "langName": {
+    "en": "英文",
+    "zhHant": "中文"
+  },
+  "agents": {
+    "workflowInitialized": "多代理人工作流程已啟動",
+    "workflowSubtitle": "委員會正依據歐盟 AI 法案評估您的系統架構。",
+    "pipelineError": "流程錯誤",
+    "errorBadge": "錯誤",
+    "phase": {
+      "analyzing": "分析中…",
+      "retrieving": "檢索中…",
+      "auditing": "稽核中…",
+      "synthesizing": "彙整中…"
+    },
+    "analyzer": { "name": "系統分析代理人", "role": "拆解架構規格" },
+    "retriever": { "name": "法律檢索代理人", "role": "查詢 AI 法案向量" },
+    "auditor": { "name": "合規稽核員", "role": "缺口分析與風險對應" },
+    "synthesizer": { "name": "報告彙整員", "role": "產生最終合規報告" }
+  },
+  "jobs": {
+    "eyebrow": "近期任務",
+    "heading": "任務紀錄",
+    "searchPlaceholder": "搜尋檔名…",
+    "refreshAria": "重新整理任務清單",
+    "loading": "載入任務中…",
+    "loadFailed": "載入任務失敗",
+    "emptyTitle": "尚無任務",
+    "emptyHint": "請在首頁上傳文件以開始。",
+    "noMatch": "沒有符合「{{query}}」的任務",
+    "colCreated": "建立時間",
+    "colFilename": "檔名",
+    "colStatus": "狀態",
+    "colGaps": "缺口",
+    "colActions": "操作",
+    "viewReport": "檢視報告",
+    "viewError": "檢視錯誤",
+    "hideError": "隱藏錯誤",
+    "pipelineError": "流程錯誤"
+  },
+  "debug": {
+    "loading": "載入任務除錯快照中…",
+    "notFoundTitle": "找不到任務",
+    "notFoundBody": "儲存區中沒有 id 為 {{jobId}} 的任務。",
+    "errorTitle": "載入除錯快照時發生錯誤",
+    "eyebrow": "任務除錯",
+    "pipelineError": "流程錯誤",
+    "intendedPurpose": "預期用途",
+    "notYetExtracted": "— 尚未擷取 —",
+    "systemFeatures": "系統功能",
+    "andMore": "…還有 {{count}} 項",
+    "retrievalResults": "檢索結果（依功能）",
+    "complianceGaps": "合規缺口（{{count}}）",
+    "messageLog": "訊息記錄",
+    "live": "即時",
+    "polling": "輪詢中…",
+    "noMessages": "尚無訊息。",
+    "langgraphPipeline": "LangGraph 流程",
+    "noRetrieval": "尚無檢索結果 — 檢索器尚未產出，或流程在此步驟前失敗。",
+    "chunks": "{{count}} 個片段",
+    "noChunks": "此功能未檢索到任何片段。"
+  }
+}

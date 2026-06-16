@@ -47,3 +47,6 @@ class JobSummary(BaseModel):
     completed_at: Optional[datetime] = None
     gap_count: Optional[int] = None
     error: Optional[str] = None
+    # Generation locale of the report (None until DONE) — drives the jobs-list
+    # language badge without translating the row.
+    language: Optional[str] = None
