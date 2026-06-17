@@ -7,7 +7,7 @@ pydantic>=2.7.0
 pydantic-settings>=2.3.0
 
 # LLM / AI
-openai>=1.35.0
+openai>=2.42.0
 langchain>=0.2.0
 langgraph>=0.1.0
 langchain-openai>=0.1.0
