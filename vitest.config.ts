@@ -2,7 +2,10 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  // @vitejs/plugin-react is typed against the project's vite 6, while vitest 2.x
+  // bundles vite 5 — the Plugin types are structurally identical but nominally
+  // clash. Cast to satisfy vitest's (vite 5) config type.
+  plugins: [react()] as any,
   test: {
     environment: 'happy-dom',
     setupFiles: ['./tests/setup.ts'],

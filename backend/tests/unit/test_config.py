@@ -8,7 +8,9 @@ from app.config import Settings
 
 class TestSettings:
     def test_defaults(self):
-        settings = Settings()
+        # Test the in-code defaults, isolated from any local .env file (a
+        # deployment .env legitimately overrides e.g. vllm_default_model).
+        settings = Settings(_env_file=None)
         assert settings.llm_provider == "local"
         assert settings.embedding_provider == "local"
         assert settings.vllm_default_model == "gpt-oss-20b"
