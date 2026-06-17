@@ -1,20 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Bot, Search, Scale, FileSignature, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 
 interface AgentDef {
   id: string;
-  name: string;
-  role: string;
   icon: typeof Bot;
   wsName: string; // Matches backend AgentName enum
 }
 
 const AGENTS: AgentDef[] = [
-  { id: 'analyzer', name: 'System Analyzer Agent', role: 'Deconstruct architecture specs', icon: Bot, wsName: 'System_Analyzer' },
-  { id: 'retriever', name: 'Legal Retriever Agent', role: 'Query AI Act vectors', icon: Search, wsName: 'Legal_Retriever' },
-  { id: 'auditor', name: 'Compliance Auditor', role: 'Gap analysis & risk mapping', icon: Scale, wsName: 'Compliance_Auditor' },
-  { id: 'synthesizer', name: 'Report Synthesizer', role: 'Generate final compliance report', icon: FileSignature, wsName: 'Report_Synthesizer' },
+  { id: 'analyzer', icon: Bot, wsName: 'System_Analyzer' },
+  { id: 'retriever', icon: Search, wsName: 'Legal_Retriever' },
+  { id: 'auditor', icon: Scale, wsName: 'Compliance_Auditor' },
+  { id: 'synthesizer', icon: FileSignature, wsName: 'Report_Synthesizer' },
 ];
 
 interface AgentMessage {
@@ -32,6 +31,7 @@ interface Props {
 }
 
 export default function AgentTrail({ jobId, onComplete }: Props) {
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(0);
   const [messages, setMessages] = useState<Record<string, string[]>>({});
   const [durations, setDurations] = useState<Record<string, number>>({});
@@ -178,8 +178,8 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
   return (
     <div className="w-full max-w-2xl mx-auto p-4 md:p-8">
       <div className="mb-10 text-center">
-        <h2 className="text-[28px] font-serif text-ink mb-2">Multi-Agent Workflow Initialized</h2>
-        <p className="text-muted">The committee is currently evaluating your system architecture against the EU AI Act.</p>
+        <h2 className="text-[28px] font-serif text-ink mb-2">{t('agents.workflowInitialized')}</h2>
+        <p className="text-muted">{t('agents.workflowSubtitle')}</p>
       </div>
 
       <div className="space-y-6 relative before:absolute before:inset-0 before:ml-[1.4rem] before:h-full before:w-[2px] before:bg-line">
@@ -213,16 +213,16 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
               <div className="flex-1 pt-1.5 pb-6">
                 <div className="flex items-center gap-2 mb-1">
                   <h3 className={`font-semibold text-[14px] ${isError ? 'text-red-500' : isPast || isActive ? 'text-ink' : 'text-muted'}`}>
-                    {agent.name}
+                    {t(`agents.${agent.id}.name`)}
                   </h3>
                   {durationMs != null && (
                     <span className="text-[11px] text-muted">({(durationMs / 1000).toFixed(1)}s)</span>
                   )}
                   {isError && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-600">ERROR</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-600">{t('agents.errorBadge')}</span>
                   )}
                 </div>
-                <p className="text-[12px] text-muted mb-2">{agent.role}</p>
+                <p className="text-[12px] text-muted mb-2">{t(`agents.${agent.id}.role`)}</p>
 
                 <AnimatePresence>
                   {isError && (
@@ -231,14 +231,14 @@ export default function AgentTrail({ jobId, onComplete }: Props) {
                       animate={{ opacity: 1, height: 'auto' }}
                       className="p-4 bg-red-50 border border-red-200 rounded-[12px] text-[11px] font-mono text-red-600 flex flex-col gap-1.5"
                     >
-                      <span className="font-semibold mb-1">Pipeline error</span>
+                      <span className="font-semibold mb-1">{t('agents.pipelineError')}</span>
                       <span>&gt; {errors[agent.wsName]}</span>
                     </motion.div>
                   )}
                   {!isError && isActive && (
                     <motion.div initial={{opacity:0, height: 0}} animate={{opacity: 1, height: 'auto'}} className="p-4 bg-bg border border-line rounded-[12px] text-[11px] font-mono text-muted flex flex-col gap-1.5 border-dashed">
                       <span className={`font-semibold mb-1 ${index % 2 === 0 ? 'text-accent' : 'text-[#d4a017]'}`}>
-                        {index === 0 ? 'Analyzing...' : index === 1 ? 'Retrieving...' : index === 2 ? 'Auditing...' : 'Synthesizing...'}
+                        {index === 0 ? t('agents.phase.analyzing') : index === 1 ? t('agents.phase.retrieving') : index === 2 ? t('agents.phase.auditing') : t('agents.phase.synthesizing')}
                       </span>
                       {logLines.map((line, i) => (
                         <span key={i}>&gt; {line}</span>

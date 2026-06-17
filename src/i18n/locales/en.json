@@ -1,0 +1,124 @@
+{
+  "common": {
+    "returnHome": "Return to home",
+    "recentJobs": "Recent Jobs",
+    "systemOnline": "System Online",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "debug": "Debug"
+  },
+  "langToggle": {
+    "toEnglish": "Switch to English",
+    "toChinese": "Switch to Traditional Chinese"
+  },
+  "home": {
+    "title": "AI Act Compliance Reviewer",
+    "subtitle": "Multi-Agent workflow for identifying system architecture gaps against EU AI Act requirements.",
+    "hydrationNotFound": "Report not found for job {{jobId}}. The server may have restarted.",
+    "hydrationHttpError": "Failed to load report (HTTP {{status}}).",
+    "hydrationMalformed": "Report payload was malformed."
+  },
+  "upload": {
+    "heading": "Upload System Architecture",
+    "prompt": "Drop your PDF, Word, or Markdown document here, or click to browse files.",
+    "selectDocument": "Select Document",
+    "analyze": "Analyze with AI Act Agents",
+    "uploading": "Uploading...",
+    "uploadFailed": "Upload failed",
+    "megabytes": "{{size}} MB"
+  },
+  "report": {
+    "title": "Compliance Gap Report",
+    "highRiskCount": "{{count}} High Risk",
+    "warningCount": "{{count}} Warning",
+    "highRiskFlag": "High Risk Flag",
+    "warningFlag": "Warning Flag",
+    "infoFlag": "Info Flag",
+    "confidenceScore": "Confidence Score",
+    "auditorRecommendation": "Auditor Recommendation",
+    "viewLegalText": "View Legal Text",
+    "references": "References",
+    "source": "Source: EU AI Act (2024)",
+    "fullText": "Full Text",
+    "referencedAppendices": "Referenced Appendices",
+    "annexIV": "Annex IV: Technical Documentation",
+    "annexIII": "Annex III: High-Risk AI Categories",
+    "emptyState": "Select a compliance gap to view the referenced legal text.",
+    "pdfTitle": "AI Act Guardian — Compliance Gap Report",
+    "pdfGenerated": "Generated: {{date}}",
+    "pdfJob": "Job: {{jobId}}",
+    "pdfFooter": "For informational purposes only — not legal advice.",
+    "exportPdf": "Export PDF",
+    "exportPdfAria": "Export report as PDF",
+    "loading": "Loading report…"
+  },
+  "mt": {
+    "disclaimer": "This is a machine translation. The original report is authoritative.",
+    "viewOriginal": "View original",
+    "bannerOriginal": "This report is in {{lang}}.",
+    "translateTo": "Translate to {{lang}}",
+    "translating": "Translating…"
+  },
+  "langName": {
+    "en": "English",
+    "zhHant": "Chinese"
+  },
+  "agents": {
+    "workflowInitialized": "Multi-Agent Workflow Initialized",
+    "workflowSubtitle": "The committee is currently evaluating your system architecture against the EU AI Act.",
+    "pipelineError": "Pipeline error",
+    "errorBadge": "ERROR",
+    "phase": {
+      "analyzing": "Analyzing...",
+      "retrieving": "Retrieving...",
+      "auditing": "Auditing...",
+      "synthesizing": "Synthesizing..."
+    },
+    "analyzer": { "name": "System Analyzer Agent", "role": "Deconstruct architecture specs" },
+    "retriever": { "name": "Legal Retriever Agent", "role": "Query AI Act vectors" },
+    "auditor": { "name": "Compliance Auditor", "role": "Gap analysis & risk mapping" },
+    "synthesizer": { "name": "Report Synthesizer", "role": "Generate final compliance report" }
+  },
+  "jobs": {
+    "eyebrow": "Recent Jobs",
+    "heading": "Job History",
+    "searchPlaceholder": "Search filename...",
+    "refreshAria": "Refresh job list",
+    "loading": "Loading jobs...",
+    "loadFailed": "Failed to load jobs",
+    "emptyTitle": "No jobs yet",
+    "emptyHint": "Upload a document on the home page to get started.",
+    "noMatch": "No jobs match \"{{query}}\"",
+    "colCreated": "Created",
+    "colFilename": "Filename",
+    "colStatus": "Status",
+    "colGaps": "Gaps",
+    "colActions": "Actions",
+    "viewReport": "View Report",
+    "viewError": "View Error",
+    "hideError": "Hide Error",
+    "pipelineError": "Pipeline error"
+  },
+  "debug": {
+    "loading": "Loading job debug snapshot...",
+    "notFoundTitle": "Job not found",
+    "notFoundBody": "No job with id {{jobId}} exists in the store.",
+    "errorTitle": "Error loading debug snapshot",
+    "eyebrow": "Job Debug",
+    "pipelineError": "Pipeline error",
+    "intendedPurpose": "Intended Purpose",
+    "notYetExtracted": "— not yet extracted —",
+    "systemFeatures": "System Features",
+    "andMore": "…and {{count}} more",
+    "retrievalResults": "Retrieval Results (per feature)",
+    "complianceGaps": "Compliance Gaps ({{count}})",
+    "messageLog": "Message Log",
+    "live": "Live",
+    "polling": "Polling…",
+    "noMessages": "No messages yet.",
+    "langgraphPipeline": "LangGraph Pipeline",
+    "noRetrieval": "No retrieval results yet — retriever hasn't produced output, or the pipeline failed before this step.",
+    "chunks": "{{count}} chunks",
+    "noChunks": "No chunks retrieved for this feature."
+  }
+}

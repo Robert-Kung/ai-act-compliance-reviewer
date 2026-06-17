@@ -1,6 +1,26 @@
 @import "tailwindcss";
 @import "./styles/print.css";
 
+/* Self-hosted, subset Noto Sans TC (UI-chrome glyphs only — keeps the multi-MB
+   CJK font in check). Latin stays on Helvetica via the --font-sans stack; only
+   Han falls through to this face. Dynamic report Han outside the subset falls
+   through further to OS CJK faces. Weights {400, 600, 700}; 600/700 share the
+   Bold file so font-semibold renders real bold, not faux-bold (Decision 13). */
+@font-face {
+  font-family: "Noto Sans TC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/noto-sans-tc-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Noto Sans TC";
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("/fonts/noto-sans-tc-700.woff2") format("woff2");
+}
+
 @theme {
   --color-bg: #f5f5f0;
   --color-card: #ffffff;
@@ -8,9 +28,9 @@
   --color-accent: #5a5a40;
   --color-muted: #a1a196;
   --color-line: #dcdcd4;
-  
+
   --font-serif: Georgia, serif;
-  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
 }
 
 @layer base {
@@ -18,5 +38,14 @@
     background-color: var(--color-bg);
     color: var(--color-ink);
     font-family: var(--font-sans);
+  }
+
+  /* Han glyphs are denser than Latin — relax the tight leading used on gap
+     titles, severity descriptions, and the message log when viewing zh-Hant. */
+  html[lang="zh-Hant"] .leading-tight {
+    line-height: 1.35;
+  }
+  html[lang="zh-Hant"] .leading-snug {
+    line-height: 1.55;
   }
 }

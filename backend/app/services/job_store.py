@@ -47,6 +47,9 @@ class Job:
     completed_at: Optional[datetime] = None
     error: Optional[str] = None
     report: Optional[GapReport] = None
+    # locale → machine-translated copy of `report`, cached for the job's in-memory
+    # lifetime. Re-translated after eviction/restart (it is a cache, not persistence).
+    report_translations: dict[str, GapReport] = field(default_factory=dict)
     messages: list[AgentMessage] = field(default_factory=list)
     # D11: single field holding the LangGraph ComplianceState TypedDict (partial
     # until pipeline completes). Avoids duplicating ~6 fields on Job.
@@ -90,6 +93,21 @@ class JobStore:
         async with self._lock:
             if job_id in self._jobs:
                 self._jobs[job_id].report = report
+
+    async def get_translation(self, job_id: str, locale: str) -> Optional[GapReport]:
+        """Return the cached translated copy for (job, locale), or None on miss."""
+        async with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return None
+            return job.report_translations.get(locale)
+
+    async def set_translation(self, job_id: str, locale: str, report: GapReport):
+        """Cache a translated copy of the report for (job, locale)."""
+        async with self._lock:
+            job = self._jobs.get(job_id)
+            if job is not None:
+                job.report_translations[locale] = report
 
     async def set_error(self, job_id: str, error: str):
         async with self._lock:

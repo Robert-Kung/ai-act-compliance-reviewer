@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import ChunkCard from './ChunkCard';
 import type { LegalChunk } from '../../types/debug';
 
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export default function RetrievalView({ results }: Props) {
+  const { t } = useTranslation();
   const features = results ? Object.keys(results) : [];
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
@@ -17,7 +19,7 @@ export default function RetrievalView({ results }: Props) {
         data-testid="retrieval-empty"
         className="bg-bg border border-dashed border-line rounded-xl p-6 text-center text-muted text-[12px]"
       >
-        No retrieval results yet — retriever hasn't produced output, or the pipeline failed before this step.
+        {t('debug.noRetrieval')}
       </div>
     );
   }
@@ -42,12 +44,12 @@ export default function RetrievalView({ results }: Props) {
                 ? <ChevronRight className="w-4 h-4 text-muted" />
                 : <ChevronDown className="w-4 h-4 text-muted" />}
               <span className="font-semibold text-[13px] text-ink flex-1">{featureName}</span>
-              <span className="text-[11px] text-muted">{chunks.length} chunks</span>
+              <span className="text-[11px] text-muted">{t('debug.chunks', { count: chunks.length })}</span>
             </button>
             {!isCollapsed && (
               <div className="mt-3 grid gap-2 md:grid-cols-2">
                 {chunks.length === 0
-                  ? <div className="text-[11px] text-muted col-span-full">No chunks retrieved for this feature.</div>
+                  ? <div className="text-[11px] text-muted col-span-full">{t('debug.noChunks')}</div>
                   : chunks.map(chunk => <ChunkCard key={chunk.node_id} chunk={chunk} />)}
               </div>
             )}

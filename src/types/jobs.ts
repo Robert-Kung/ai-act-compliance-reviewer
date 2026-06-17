@@ -11,6 +11,7 @@ export interface JobSummary {
   completed_at: string | null;
   gap_count: number | null;
   error: string | null;
+  language: string | null;
 }
 
 export async function fetchJobs(): Promise<JobSummary[]> {

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { AgentMessage } from '../../types/debug';
 
 interface Props {
@@ -20,10 +21,11 @@ function formatTime(ts: string): string {
 }
 
 export default function MessageLog({ messages }: Props) {
+  const { t } = useTranslation();
   if (messages.length === 0) {
     return (
       <div className="bg-bg border border-dashed border-line rounded-xl p-6 text-center text-muted text-[12px]">
-        No messages yet.
+        {t('debug.noMessages')}
       </div>
     );
   }
