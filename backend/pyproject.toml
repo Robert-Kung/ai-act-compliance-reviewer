@@ -1,5 +1,8 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Put the backend root on sys.path so `import app` works without an editable
+# install (CI installs requirements only; locally the .venv already had it).
+pythonpath = ["."]
 asyncio_mode = "auto"
 addopts = "-v --tb=short"
 
