@@ -29,7 +29,7 @@
     "motion": "^12.23.24",
     "multer": "^2.1.1",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1",
+    "react-dom": "^19.2.7",
     "react-i18next": "^15.7.4",
     "react-router-dom": "^7.1.5",
     "vite": "^6.2.3"
