@@ -22,7 +22,7 @@ neo4j>=5.20.0
 # Relational DB
 sqlalchemy>=2.0.30
 asyncpg>=0.29.0
-alembic>=1.13.0
+alembic>=1.18.4
 
 # Document Processing
 pypdf>=4.2.0
