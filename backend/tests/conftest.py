@@ -29,8 +29,9 @@ from app.main import app
 
 
 def _maintenance_dsn(dsn: str) -> str:
-    """Same server, but the `guardian` maintenance DB, for CREATE DATABASE."""
-    return dsn.rsplit("/", 1)[0] + "/guardian"
+    """Same server, but the always-present `postgres` maintenance DB, for
+    CREATE DATABASE (decoupled from whatever the app/test DB is named)."""
+    return dsn.rsplit("/", 1)[0] + "/postgres"
 
 
 def _reset_engine() -> None:

@@ -145,6 +145,25 @@ class JobStore:
             )
             await session.commit()
 
+    async def set_report_and_complete(self, job_id: str, report: GapReport):
+        """Atomically persist the report AND mark the job DONE in one transaction.
+
+        Splitting these into separate commits risks a job stuck PROCESSING with a
+        valid report (which a later restart would then mask as FAILED).
+        """
+        async with get_sessionmaker()() as session:
+            await session.execute(
+                update(JobRow)
+                .where(JobRow.job_id == job_id)
+                .values(
+                    report=report_to_jsonb(report),
+                    report_unreadable=False,
+                    status=JobStatus.DONE.value,
+                    completed_at=_utcnow(),
+                )
+            )
+            await session.commit()
+
     async def set_error(self, job_id: str, error: str):
         async with get_sessionmaker()() as session:
             row = await session.get(JobRow, job_id)

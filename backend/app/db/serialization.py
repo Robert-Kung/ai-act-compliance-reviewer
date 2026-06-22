@@ -18,9 +18,13 @@ from app.models.report import GapReport
 
 _log = structlog.get_logger()
 
-# Stripped from the persisted `state` blob; reconstructed from the
-# `document_text` column on read when present.
-_STATE_EXCLUDED_KEYS = ("document_text",)
+# Stripped from the persisted `state` blob:
+# - document_text: reconstructed from its own column on read (avoids the ≤10MB
+#   per-step rewrite).
+# - messages: the authoritative copy lives in the `messages` column (appended by
+#   add_message); the per-node state delta only ever carries the last node's
+#   message slice, so persisting it here would be a misleading partial.
+_STATE_EXCLUDED_KEYS = ("document_text", "messages")
 
 
 def report_to_jsonb(report: Optional[GapReport]) -> Optional[dict[str, Any]]:

@@ -27,9 +27,11 @@ def upgrade() -> None:
     sa.Column('error', sa.Text(), nullable=True),
     sa.Column('document_text', sa.Text(), nullable=True),
     sa.Column('report', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('messages', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.Column('messages', postgresql.JSONB(astext_type=sa.Text()), nullable=False,
+              server_default=sa.text("'[]'::jsonb")),
     sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('report_unreadable', sa.Boolean(), nullable=False),
+    sa.Column('report_unreadable', sa.Boolean(), nullable=False,
+              server_default=sa.false()),
     sa.PrimaryKeyConstraint('job_id')
     )
     op.create_index(op.f('ix_jobs_status'), 'jobs', ['status'], unique=False)

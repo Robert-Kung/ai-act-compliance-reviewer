@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import DateTime, String, Text, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,10 +36,14 @@ class JobRow(Base):
 
     # Rich structures (JSONB).
     report: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
-    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     state: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
 
     # Set when a stored `report` fails to deserialize on read (schema drift, D7).
     # The raw report JSONB is preserved; this flags it as unreadable rather than
     # silently substituting an empty report.
-    report_unreadable: Mapped[bool] = mapped_column(default=False, nullable=False)
+    report_unreadable: Mapped[bool] = mapped_column(
+        default=False, nullable=False, server_default=false()
+    )

@@ -57,6 +57,14 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Migrations apply cleanly + no model drift
+        # Exercises the exact command the container boot-gate runs, then asserts
+        # the migration matches the ORM models (no autogenerate drift).
+        env:
+          POSTGRES_DSN: postgresql+asyncpg://guardian:guardian@localhost:5432/guardian
+        run: |
+          alembic upgrade head
+          alembic check
       - name: Unit + integration tests
         # Evals are RUN_EVALS-gated and need a live LLM — skipped in CI.
         run: pytest -q

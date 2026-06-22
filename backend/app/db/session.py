@@ -33,7 +33,11 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = create_async_engine(settings.postgres_dsn, echo=settings.debug)
+        # pool_pre_ping: transparently recycle connections dropped by a Postgres
+        # restart / idle reap instead of failing the first query on a dead conn.
+        _engine = create_async_engine(
+            settings.postgres_dsn, echo=settings.debug, pool_pre_ping=True
+        )
     return _engine
 
 

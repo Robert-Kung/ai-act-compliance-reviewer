@@ -70,6 +70,12 @@ class TestJobStore:
         assert await store.get_job("nonexistent") is None
 
     @pytest.mark.asyncio
+    async def test_list_all_ordered_by_created_at(self, store):
+        for jid in ("a", "b", "c"):
+            await store.create_job(jid, "f")
+        assert [j.job_id for j in await store.list_all()] == ["a", "b", "c"]
+
+    @pytest.mark.asyncio
     async def test_update_status_stamps_completed_at(self, store):
         await store.create_job("job_1", "test.md")
         await store.update_status("job_1", JobStatus.DONE)
@@ -189,6 +195,23 @@ class TestMergeState:
     async def test_noop_on_missing_job(self, store):
         await store.merge_state("ghost", {"x": 1})
         assert await store.get_job("ghost") is None
+
+    @pytest.mark.asyncio
+    async def test_concurrent_merge_no_lost_update(self, store):
+        """Row-lock (FOR UPDATE) must prevent one delta clobbering the other."""
+        await store.create_job("j", "f")
+        await asyncio.gather(
+            store.merge_state("j", {"a": 1}),
+            store.merge_state("j", {"b": 2}),
+        )
+        assert (await store.get_job("j")).state == {"a": 1, "b": 2}
+
+    @pytest.mark.asyncio
+    async def test_document_text_preserved_across_later_merge(self, store):
+        await store.create_job("j", "f")
+        await store.merge_state("j", {"document_text": "DOC", "intended_purpose": "p"})
+        await store.merge_state("j", {"iteration_count": 1})  # no document_text
+        assert (await store.get_job("j")).state["document_text"] == "DOC"
 
     @pytest.mark.asyncio
     async def test_document_text_excluded_from_state_blob(self, store):
@@ -365,3 +388,8 @@ class TestConcurrency:
         await creator_task
         for snap in snapshots:
             assert all(isinstance(j, Job) for j in snap)
+            # No half-written / duplicate rows in any snapshot.
+            ids = [j.job_id for j in snap]
+            assert len(ids) == len(set(ids))
+        # All 20 creates landed and are listable.
+        assert len(await store.list_all()) == 20
