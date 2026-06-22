@@ -56,6 +56,12 @@ async def get_report(job_id: str, lang: Optional[str] = Query(default=None)):
         )
 
     if not job.report:
+        if job.report_unreadable:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Job '{job_id}' has a stored report that could not be read "
+                "(format error). The analysis completed but the report is corrupt.",
+            )
         if job.status.value == "FAILED":
             raise HTTPException(
                 status_code=500,

@@ -76,6 +76,22 @@ class TestJobStore:
         assert [j.job_id for j in await store.list_all()] == ["a", "b", "c"]
 
     @pytest.mark.asyncio
+    async def test_list_all_omits_heavy_blobs_keeps_report(self, store):
+        await store.create_job("j", "f")
+        await store.add_message("j", _msg("m"))
+        await store.merge_state("j", {"intended_purpose": "p"})
+        await store.set_report_and_complete("j", _report("j", gaps=2))
+        listed = (await store.list_all())[0]
+        # Heavy blobs are not hydrated in the list view…
+        assert listed.messages == []
+        assert listed.state is None
+        # …but report (for gap_count/language) is.
+        assert listed.report is not None and len(listed.report.gaps) == 2
+        # get_job still returns the full object.
+        full = await store.get_job("j")
+        assert full.messages and full.state is not None
+
+    @pytest.mark.asyncio
     async def test_update_status_stamps_completed_at(self, store):
         await store.create_job("job_1", "test.md")
         await store.update_status("job_1", JobStatus.DONE)

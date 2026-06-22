@@ -124,9 +124,41 @@ class JobStore:
             return _row_to_job(row, self._translations.get(job_id, {}))
 
     async def list_all(self) -> list[Job]:
+        # Only the lightweight columns the JobSummary view needs — NOT the heavy
+        # `messages`/`state` JSONB blobs, which grow unbounded under append-only
+        # retention + per-step state persistence. (report is still loaded for
+        # gap_count/language; denormalizing those is a future optimization.)
+        cols = (
+            JobRow.job_id,
+            JobRow.filename,
+            JobRow.status,
+            JobRow.created_at,
+            JobRow.completed_at,
+            JobRow.error,
+            JobRow.report,
+            JobRow.report_unreadable,
+        )
         async with get_sessionmaker()() as session:
-            rows = (await session.execute(select(JobRow).order_by(JobRow.created_at))).scalars().all()
-            return [_row_to_job(r, self._translations.get(r.job_id, {})) for r in rows]
+            rows = (await session.execute(select(*cols).order_by(JobRow.created_at))).all()
+        out: list[Job] = []
+        for r in rows:
+            report, unreadable = report_from_jsonb(r.report, r.job_id)
+            out.append(
+                Job(
+                    job_id=r.job_id,
+                    filename=r.filename,
+                    status=JobStatus(r.status),
+                    created_at=r.created_at,
+                    completed_at=r.completed_at,
+                    error=r.error,
+                    report=report,
+                    report_translations=dict(self._translations.get(r.job_id, {})),
+                    messages=[],  # not hydrated in the list view
+                    state=None,  # not hydrated in the list view
+                    report_unreadable=r.report_unreadable or unreadable,
+                )
+            )
+        return out
 
     async def update_status(self, job_id: str, status: JobStatus):
         values: dict[str, Any] = {"status": status.value}
