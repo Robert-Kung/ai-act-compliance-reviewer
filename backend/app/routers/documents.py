@@ -66,8 +66,7 @@ async def _run_job_background(job_id: str, document_text: str, filename: str, la
             language=language,
         )
 
-        await job_store.set_report(job_id, report)
-        await job_store.update_status(job_id, JobStatus.DONE)
+        await job_store.set_report_and_complete(job_id, report)
         logger.info("job_completed", job_id=job_id, gaps=report.summary.total_gaps)
 
     except Exception as e:

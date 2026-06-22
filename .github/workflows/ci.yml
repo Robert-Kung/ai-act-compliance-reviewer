@@ -32,6 +32,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: guardian
+          POSTGRES_PASSWORD: guardian
+          POSTGRES_DB: guardian
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guardian"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # JobStore is Postgres-backed (JSONB) — tests run against the service above.
+      TEST_POSTGRES_DSN: postgresql+asyncpg://guardian:guardian@localhost:5432/guardian_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,6 +57,14 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Migrations apply cleanly + no model drift
+        # Exercises the exact command the container boot-gate runs, then asserts
+        # the migration matches the ORM models (no autogenerate drift).
+        env:
+          POSTGRES_DSN: postgresql+asyncpg://guardian:guardian@localhost:5432/guardian
+        run: |
+          alembic upgrade head
+          alembic check
       - name: Unit + integration tests
         # Evals are RUN_EVALS-gated and need a live LLM — skipped in CI.
         run: pytest -q

@@ -9,10 +9,8 @@ from app.services.job_store import job_store
 
 @pytest.fixture(autouse=True)
 def _isolate_job_store():
-    job_store._jobs.clear()
     job_store._queues.clear()
     yield
-    job_store._jobs.clear()
     job_store._queues.clear()
 
 
@@ -72,6 +70,27 @@ async def test_failed_returns_500(async_client):
     await job_store.set_error("j5", "pipeline blew up")
     res = await async_client.get("/api/v1/reports/j5")
     assert res.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_unreadable_report_returns_500_not_202(async_client):
+    """D7: a DONE job whose stored report is corrupt must surface a format error,
+    never look 'still processing' (202) forever."""
+    from sqlalchemy import update
+
+    import app.db.session as db_session
+    from app.db.models import JobRow
+
+    await job_store.create_job("j6", "spec.md")
+    await job_store.update_status("j6", JobStatus.DONE)
+    async with db_session.get_sessionmaker()() as session:
+        await session.execute(
+            update(JobRow).where(JobRow.job_id == "j6").values(report={"not": "a report"})
+        )
+        await session.commit()
+    res = await async_client.get("/api/v1/reports/j6")
+    assert res.status_code == 500
+    assert "format error" in res.json()["detail"].lower()
 
 
 @pytest.mark.asyncio
