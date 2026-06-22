@@ -1,18 +1,37 @@
-"""In-memory job store for tracking analysis jobs and their results.
+"""PostgreSQL-backed job store for compliance analysis jobs.
 
-In production, this would be backed by PostgreSQL.
-For now, provides a simple async-safe store for the MVP.
+Durable data (job metadata, report, messages, state) lives in the `jobs` table
+so jobs survive backend restarts. The WebSocket pub/sub (`_queues`) and the
+translation cache stay in-process — queues are inherently per-process and
+translations are a regenerable cache (design D3).
+
+The public async method surface is unchanged from the previous in-memory
+implementation so routers and the orchestrator are untouched. NOTE: `get_job`
+returns a detached snapshot hydrated from the DB — mutating it does not write
+through; re-fetch to observe later writes (design D3 / F2).
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 import structlog
+from sqlalchemy import select, update
 
+from app.db.models import JobRow
+from app.db.serialization import (
+    extract_document_text,
+    messages_from_jsonb,
+    messages_to_jsonb,
+    report_from_jsonb,
+    report_to_jsonb,
+    state_from_jsonb,
+    state_to_jsonb,
+)
+from app.db.session import get_sessionmaker
 from app.models import JobStatus
 from app.models.agent import AgentMessage
 from app.models.report import GapReport
@@ -23,7 +42,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 _log = structlog.get_logger()
 
-DEFAULT_MAX_JOBS = 100
+_ACTIVE_STATUSES = (JobStatus.QUEUED, JobStatus.PROCESSING)
 
 
 def _utcnow() -> datetime:
@@ -31,14 +50,9 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# Used as the sort-fallback for jobs missing completed_at; must be tz-aware
-# so it stays comparable to _utcnow() values.
-_DATETIME_MAX_UTC = datetime.max.replace(tzinfo=timezone.utc)
-
-
 @dataclass
 class Job:
-    """A single compliance analysis job."""
+    """A single compliance analysis job (in-memory view, hydrated from a row)."""
 
     job_id: str
     filename: str
@@ -47,86 +61,112 @@ class Job:
     completed_at: Optional[datetime] = None
     error: Optional[str] = None
     report: Optional[GapReport] = None
-    # locale → machine-translated copy of `report`, cached for the job's in-memory
-    # lifetime. Re-translated after eviction/restart (it is a cache, not persistence).
+    # locale → machine-translated copy of `report`. In-process cache only,
+    # regenerated on demand after restart (not persisted).
     report_translations: dict[str, GapReport] = field(default_factory=dict)
     messages: list[AgentMessage] = field(default_factory=list)
-    # D11: single field holding the LangGraph ComplianceState TypedDict (partial
-    # until pipeline completes). Avoids duplicating ~6 fields on Job.
+    # LangGraph ComplianceState (partial until the pipeline completes).
     state: Optional["ComplianceState"] = None
+    # True when the stored report failed to deserialize (D7) — surfaced instead
+    # of silently presenting an empty report.
+    report_unreadable: bool = False
+
+
+def _row_to_job(row: JobRow, translations: dict[str, GapReport]) -> Job:
+    """Hydrate a detached Job snapshot from a row (deep — no shared refs)."""
+    report, unreadable = report_from_jsonb(row.report, row.job_id)
+    return Job(
+        job_id=row.job_id,
+        filename=row.filename,
+        status=JobStatus(row.status),
+        created_at=row.created_at,
+        completed_at=row.completed_at,
+        error=row.error,
+        report=report,
+        report_translations=dict(translations),
+        messages=messages_from_jsonb(row.messages),
+        state=state_from_jsonb(row.state, row.document_text),
+        report_unreadable=row.report_unreadable or unreadable,
+    )
 
 
 class JobStore:
-    """Async-safe in-memory job store with LRU eviction of completed jobs."""
+    """PostgreSQL-backed job store. Pub/sub queues and translations stay in-process."""
 
-    def __init__(self, max_jobs: int = DEFAULT_MAX_JOBS):
-        self._jobs: dict[str, Job] = {}
+    def __init__(self) -> None:
+        # In-process only: never persisted, survive only within this process.
         self._queues: dict[str, list[asyncio.Queue]] = {}
+        self._translations: dict[str, dict[str, GapReport]] = {}
         self._lock = asyncio.Lock()
-        self._max_jobs = max_jobs
+
+    # --- Durable (DB-backed) ------------------------------------------------
 
     async def create_job(self, job_id: str, filename: str) -> Job:
-        async with self._lock:
-            job = Job(job_id=job_id, filename=filename)
-            self._jobs[job_id] = job
-            self._evict_if_needed_locked()
-            return job
+        now = _utcnow()
+        async with get_sessionmaker()() as session:
+            session.add(
+                JobRow(
+                    job_id=job_id,
+                    filename=filename,
+                    status=JobStatus.QUEUED.value,
+                    created_at=now,
+                    messages=[],
+                )
+            )
+            await session.commit()
+        return Job(job_id=job_id, filename=filename, status=JobStatus.QUEUED, created_at=now)
 
     async def get_job(self, job_id: str) -> Optional[Job]:
-        return self._jobs.get(job_id)
+        async with get_sessionmaker()() as session:
+            row = await session.get(JobRow, job_id)
+            if row is None:
+                return None
+            return _row_to_job(row, self._translations.get(job_id, {}))
 
     async def list_all(self) -> list[Job]:
-        # Shallow-copy each Job under the lock so callers observe a consistent
-        # snapshot of status/report/error/completed_at even if orchestrator
-        # coroutines mutate the originals after we return.
-        async with self._lock:
-            return [replace(job) for job in self._jobs.values()]
+        async with get_sessionmaker()() as session:
+            rows = (await session.execute(select(JobRow).order_by(JobRow.created_at))).scalars().all()
+            return [_row_to_job(r, self._translations.get(r.job_id, {})) for r in rows]
 
     async def update_status(self, job_id: str, status: JobStatus):
-        async with self._lock:
-            if job_id in self._jobs:
-                self._jobs[job_id].status = status
-                if status == JobStatus.DONE:
-                    self._jobs[job_id].completed_at = _utcnow()
+        values: dict[str, Any] = {"status": status.value}
+        if status == JobStatus.DONE:
+            values["completed_at"] = _utcnow()
+        async with get_sessionmaker()() as session:
+            await session.execute(update(JobRow).where(JobRow.job_id == job_id).values(**values))
+            await session.commit()
 
     async def set_report(self, job_id: str, report: GapReport):
-        async with self._lock:
-            if job_id in self._jobs:
-                self._jobs[job_id].report = report
-
-    async def get_translation(self, job_id: str, locale: str) -> Optional[GapReport]:
-        """Return the cached translated copy for (job, locale), or None on miss."""
-        async with self._lock:
-            job = self._jobs.get(job_id)
-            if job is None:
-                return None
-            return job.report_translations.get(locale)
-
-    async def set_translation(self, job_id: str, locale: str, report: GapReport):
-        """Cache a translated copy of the report for (job, locale)."""
-        async with self._lock:
-            job = self._jobs.get(job_id)
-            if job is not None:
-                job.report_translations[locale] = report
+        async with get_sessionmaker()() as session:
+            await session.execute(
+                update(JobRow)
+                .where(JobRow.job_id == job_id)
+                .values(report=report_to_jsonb(report), report_unreadable=False)
+            )
+            await session.commit()
 
     async def set_error(self, job_id: str, error: str):
-        async with self._lock:
-            if job_id in self._jobs:
-                self._jobs[job_id].status = JobStatus.FAILED
-                self._jobs[job_id].error = error
-                # Treat FAILED as terminal for LRU eviction purposes.
-                if self._jobs[job_id].completed_at is None:
-                    self._jobs[job_id].completed_at = _utcnow()
+        async with get_sessionmaker()() as session:
+            row = await session.get(JobRow, job_id)
+            if row is None:
+                return
+            row.status = JobStatus.FAILED.value
+            row.error = error
+            if row.completed_at is None:
+                row.completed_at = _utcnow()
+            await session.commit()
 
     async def add_message(self, job_id: str, message: AgentMessage):
-        """Add a message and notify all subscribers."""
-        async with self._lock:
-            job = self._jobs.get(job_id)
-            if job is None:
+        """Persist the message (append to the JSONB array) AND fan out to subscribers."""
+        async with get_sessionmaker()() as session:
+            row = await session.get(JobRow, job_id, with_for_update=True)
+            if row is None:
                 return
-            job.messages.append(message)
-            # Snapshot subscriber queues under the lock so eviction can't mutate
-            # the list while we iterate.
+            # Reassign (not in-place append) so SQLAlchemy detects the JSONB change.
+            row.messages = list(row.messages or []) + messages_to_jsonb([message])
+            await session.commit()
+        # Fan out to live in-process subscribers (snapshot under lock).
+        async with self._lock:
             queues = list(self._queues.get(job_id, []))
         for queue in queues:
             try:
@@ -135,73 +175,114 @@ class JobStore:
                 pass
 
     async def set_state(self, job_id: str, state: "ComplianceState"):
-        """Overwrite the entire ComplianceState snapshot for a job."""
-        async with self._lock:
-            if job_id in self._jobs:
-                self._jobs[job_id].state = dict(state)  # shallow copy
+        """Overwrite the entire ComplianceState snapshot (document_text stored separately)."""
+        async with get_sessionmaker()() as session:
+            row = await session.get(JobRow, job_id, with_for_update=True)
+            if row is None:
+                return
+            doc = extract_document_text(dict(state))
+            if doc is not None:
+                row.document_text = doc
+            row.state = state_to_jsonb(dict(state))
+            await session.commit()
 
     async def merge_state(self, job_id: str, partial: dict[str, Any]):
-        """Merge a partial ComplianceState dict into the existing state.
+        """Merge a partial ComplianceState delta into the stored state.
 
-        LangGraph reducers (e.g. `operator.add` on messages) have already
-        produced the per-node delta, so a shallow `dict.update` is correct:
-        each agent overwrites the keys it owns.
+        Row-locked read-modify-write to avoid lost updates against concurrent
+        writers. LangGraph reducers already produced the per-node delta, so a
+        shallow update is correct: each agent overwrites the keys it owns.
         """
-        async with self._lock:
-            if job_id not in self._jobs:
+        async with get_sessionmaker()() as session:
+            row = await session.get(JobRow, job_id, with_for_update=True)
+            if row is None:
                 return
-            job = self._jobs[job_id]
-            if job.state is None:
-                job.state = dict(partial)
+            doc = extract_document_text(partial)
+            if doc is not None:
+                row.document_text = doc
+            partial_jsonb = state_to_jsonb(partial) or {}
+            if row.state is None:
+                row.state = partial_jsonb
             else:
-                merged = dict(job.state)
-                merged.update(partial)
-                job.state = merged
+                merged = dict(row.state)
+                merged.update(partial_jsonb)
+                row.state = merged
+            await session.commit()
+
+    # --- In-process cache: translations ------------------------------------
+
+    async def get_translation(self, job_id: str, locale: str) -> Optional[GapReport]:
+        async with self._lock:
+            return self._translations.get(job_id, {}).get(locale)
+
+    async def set_translation(self, job_id: str, locale: str, report: GapReport):
+        async with self._lock:
+            self._translations.setdefault(job_id, {})[locale] = report
+
+    # --- In-process pub/sub: streaming queues -------------------------------
 
     async def subscribe(self, job_id: str) -> Optional[asyncio.Queue]:
-        """Subscribe to real-time messages for a job. Returns a Queue."""
-        if job_id not in self._jobs:
+        """Subscribe to real-time messages for a job. Returns a Queue, or None if unknown."""
+        async with get_sessionmaker()() as session:
+            exists = await session.get(JobRow, job_id)
+        if exists is None:
             return None
         queue: asyncio.Queue = asyncio.Queue(maxsize=100)
-        self._queues.setdefault(job_id, []).append(queue)
+        async with self._lock:
+            self._queues.setdefault(job_id, []).append(queue)
         return queue
 
     async def unsubscribe(self, job_id: str, queue: asyncio.Queue):
-        """Remove a subscriber queue."""
-        if job_id in self._queues:
-            try:
-                self._queues[job_id].remove(queue)
-            except ValueError:
-                pass
+        async with self._lock:
+            if job_id in self._queues:
+                try:
+                    self._queues[job_id].remove(queue)
+                except ValueError:
+                    pass
+                if not self._queues[job_id]:
+                    self._queues.pop(job_id, None)
 
-    # --- Internal -----------------------------------------------------------
+    # --- Maintenance --------------------------------------------------------
 
-    def _evict_if_needed_locked(self):
-        """Evict oldest DONE/FAILED jobs to stay within max_jobs.
+    async def reconcile_interrupted(self) -> int:
+        """Flip jobs left QUEUED/PROCESSING (interrupted by a restart) to FAILED.
 
-        Caller must hold self._lock. RUNNING/QUEUED/PROCESSING jobs are
-        immune — if every job in the store is active and we're over capacity,
-        we let it grow and emit a warning rather than block job creation.
+        Returns the number of jobs reconciled. Called once on startup.
         """
-        if len(self._jobs) <= self._max_jobs:
-            return
-        evictable = [
-            (jid, j)
-            for jid, j in self._jobs.items()
-            if j.status in (JobStatus.DONE, JobStatus.FAILED)
-        ]
-        if not evictable:
-            _log.warning(
-                "job_store_over_capacity_no_evictable",
-                size=len(self._jobs),
-                max_jobs=self._max_jobs,
+        async with get_sessionmaker()() as session:
+            result = await session.execute(
+                update(JobRow)
+                .where(JobRow.status.in_([s.value for s in _ACTIVE_STATUSES]))
+                .values(
+                    status=JobStatus.FAILED.value,
+                    error="interrupted by restart",
+                    completed_at=_utcnow(),
+                )
             )
-            return
-        evictable.sort(key=lambda kv: kv[1].completed_at or _DATETIME_MAX_UTC)
-        to_evict = len(self._jobs) - self._max_jobs
-        for jid, _ in evictable[:to_evict]:
-            del self._jobs[jid]
-            self._queues.pop(jid, None)
+            await session.commit()
+            count = result.rowcount or 0
+        if count:
+            _log.info("jobs_reconciled_interrupted", count=count)
+        return count
+
+    async def trim_blobs(self, older_than: datetime) -> int:
+        """Optional: null out `messages`/`state` blobs for terminal jobs older than
+        a cutoff. Reports + metadata are NEVER deleted (append-only, D5). Active
+        jobs are immune. Logs the count trimmed."""
+        async with get_sessionmaker()() as session:
+            result = await session.execute(
+                update(JobRow)
+                .where(
+                    JobRow.status.in_([JobStatus.DONE.value, JobStatus.FAILED.value]),
+                    JobRow.completed_at < older_than,
+                )
+                .values(messages=[], state=None)
+            )
+            await session.commit()
+            count = result.rowcount or 0
+        if count:
+            _log.info("job_blobs_trimmed", count=count, older_than=older_than.isoformat())
+        return count
 
 
 # Singleton instance

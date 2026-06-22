@@ -9,10 +9,8 @@ from app.services.job_store import job_store
 
 @pytest.fixture(autouse=True)
 def _isolate_job_store():
-    job_store._jobs.clear()
     job_store._queues.clear()
     yield
-    job_store._jobs.clear()
     job_store._queues.clear()
 
 

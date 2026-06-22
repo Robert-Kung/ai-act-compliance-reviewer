@@ -27,6 +27,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Gate app boot on migrations: apply schema before serving so the lifespan
+    # reconciliation never hits a missing table.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "127.0.0.1:8079:8000"
     env_file:
@@ -43,6 +46,8 @@ services:
       - ./backend/data:/app/data
       - ./backend/tests:/app/tests
       - ./backend/app/config:/app/app/config
+      - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/migrations:/app/migrations
 
   # --- Neo4j (Graph Database) ---
   neo4j:
