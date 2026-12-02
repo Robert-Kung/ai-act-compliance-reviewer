@@ -20,7 +20,7 @@ qdrant-client>=1.9.0
 neo4j>=5.20.0
 
 # Relational DB
-sqlalchemy>=2.0.30
+sqlalchemy[asyncio]>=2.0.30
 asyncpg>=0.29.0
 alembic>=1.13.0
 
